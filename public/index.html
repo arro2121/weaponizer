@@ -1277,7 +1277,7 @@ $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-act]');i
 
 /* ---------- 1v1 online duel ---------- */
 let ROOMP=null;function getRoom(){if(!ROOMP)ROOMP=(async()=>{try{return window.claude&&window.claude.use?await window.claude.use('room'):null}catch(e){return null}})();return ROOMP}
-const WZVER='12-22m';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
+const WZVER='12-22n';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
 const DHP=1000,BLUE='#3aa0ff',RED='#ff4a4a';
 const D={nr:null,code:'',role:'',opp:null,unsub:null,lastGo:0,st:'idle',sendT:0,atkN:0,rematch:false,round:0,match:0,myW:0,opW:0,lastOppAtk:0,fx:[],saveHp:0,saveMax:0,result:'',img:null,imgH:'',ici:0,icT:0,rimg:{},rso:null,rURL:'',rH:'',koSent:0,buf:[],imm:[],def:[],ready:false,psig:'',swap:false};
 /* coordinates are sent in the host's frame; the guest sees the arena turned round so each player starts at the bottom */
@@ -1292,21 +1292,21 @@ async function duelStart(role,code,keep){const msg=t=>{const m=$('dmsg');if(m)m.
   await duelLeave(true);let nr;try{nr=await room.join('wz-'+code)}catch(e){msg(e&&e.code==='not_permitted'?'Your account can’t use online matches here.':'Couldn’t connect. Try again in a moment.');return}
   prepImg();Object.assign(D,{nr,code,role,opp:null,st:'lobby',rematch:false,round:0,match:0,myW:0,opW:0,lastGo:0,result:'',atkN:0,rimg:{},rso:null,rURL:'',rH:'',ici:0,koSent:0,lastAtk:null});
   nr.presence(Object.assign({v:2,ver:WZVER,role,st:'lobby',hp:DHP,round:0,rt:myRating()},duelInfo())).catch(()=>{});
-  D.unsub=nr.onPeers(ch=>duelPeers(ch),()=>{if(D.st!=='idle'){D.st='idle';duelEnd('lost')}});
+  D.unsub=nr.onPeers(ch=>duelPeers(ch),()=>{if(D.st==='idle')return;if(D.st!=='lobby'&&D.st!=='over'&&D.code){matchSave();modal('<h2>Reconnecting…</h2><p class="sub">Your connection dropped. Getting you back into the match.</p><p class="tiny" id="dmsg"></p>');setTimeout(resumeMatch,800)}else{D.st='idle';duelEnd('lost')}});
   D.icT=setInterval(sendImgChunk,260);lobbyModal()}
 function sendImgChunk(){if(!D.nr||!D.img)return;if(D.opp&&D.opp.ia===D.imgH){if(D.ici!==-1){D.ici=-1;D.nr.presence({ic:null}).catch(()=>{})}return}const N=2300,n=Math.ceil(D.img.length/N);D.ici=((D.ici<0?0:D.ici)+1)%n;D.nr.presence({ic:{h:D.imgH,n,i:D.ici,d:D.img.slice(D.ici*N,(D.ici+1)*N)}}).catch(()=>{})}
 function recvImg(pr){const c=pr.ic;if(!c||typeof c.h!=='string'||typeof c.d!=='string'||!(c.n>0&&c.n<40))return;if(c.h===D.rH)return;const b=D.rimg[c.h]||(D.rimg[c.h]={n:c.n,p:[]});b.p[c.i|0]=c.d;let ok=true;for(let i=0;i<b.n;i++)if(typeof b.p[i]!=='string'){ok=false;break}if(!ok)return;
   const u=b.p.join('');if(!/^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(u))return;D.rH=c.h;D.rimg={};const im=new Image();im.onload=()=>{try{const cv=mk(im.naturalWidth||im.width,im.naturalHeight||im.height);cv.getContext('2d').drawImage(im,0,0);const fc=D.opp&&['up','right','round'].includes(D.opp.fc)?D.opp.fc:'up';D.rso=mkSO(cv,fc);D.rURL=u;const v=$('vsr');if(v)v.src=u}catch(e){}};im.src=u;D.nr&&D.nr.presence({ia:c.h}).catch(()=>{})}
 function lobbyModal(){if(D.st!=='lobby')return;modal(`<h2>${D.role==='host'?'Match code':'Joining match'}</h2>${D.role==='host'?`<div style="font:700 48px 'Chakra Petch',sans-serif;letter-spacing:.25em;margin:6px 0 4px">${esc(D.code.toUpperCase())}</div><p class="sub">Send your friend the invite link, or this code to type in.</p><div class="row"><button class="btn pri" id="dcopy" data-act="dcopy">Copy invite link</button></div><p class="tiny hide" id="dlink" style="user-select:all;word-break:break-all">${esc(inviteURL(D.code))}</p>`:`<p class="sub">Code ${esc(D.code.toUpperCase())}</p>`}<p class="sub">${D.opp?'Opponent found! Getting the arena ready…':'Waiting for your opponent…'}</p><div class="row"><button class="btn" data-act="dleave">Leave</button></div>`)}
 function oppOf(peers){return peers.find(p=>!p.sameTab&&p.kind==='viewer'&&p.presence&&p.presence.v===2&&p.presence.role!==D.role)||null}
-function awayShow(ms){awayHide();let el=$('awayban');if(!el){el=document.createElement('div');el.id='awayban';el.style.cssText='position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 120px);transform:translateX(-50%);z-index:9999;background:rgba(15,17,24,.92);color:#fff;border:1px solid rgba(255,176,58,.6);border-radius:12px;padding:10px 14px;font:600 14px system-ui;text-align:center;max-width:86vw;box-shadow:0 6px 24px rgba(0,0,0,.5);pointer-events:none';document.body.appendChild(el)}
-  const end=Date.now()+ms,tick=()=>{const s=Math.max(0,Math.ceil((end-Date.now())/1000));el.textContent='Your rival stepped away. Waiting for them to come back… '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};tick();el.style.display='block';D.awayI=setInterval(tick,1000)}
-function awayHide(){clearInterval(D.awayI);D.awayI=0;const el=$('awayban');if(el)el.style.display='none'}
+function awayShow(ms){awayHide();if(G&&G.duel&&(D.st==='fight'||D.st==='count')&&!G.over){G.paused=true;D.awayPause=true}let el=$('awayban');if(!el){el=document.createElement('div');el.id='awayban';el.style.cssText='position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 120px);transform:translateX(-50%);z-index:9999;background:rgba(15,17,24,.92);color:#fff;border:1px solid rgba(255,176,58,.6);border-radius:12px;padding:10px 14px;font:600 14px system-ui;text-align:center;max-width:86vw;box-shadow:0 6px 24px rgba(0,0,0,.5);pointer-events:none';document.body.appendChild(el)}
+  const end=Date.now()+ms,tick=()=>{const s=Math.max(0,Math.ceil((end-Date.now())/1000));el.textContent=(D.awayPause?'Fight paused. ':'')+'Your rival stepped away. Waiting for them to come back… '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};tick();el.style.display='block';D.awayI=setInterval(tick,1000)}
+function awayHide(){clearInterval(D.awayI);D.awayI=0;if(D.awayPause){D.awayPause=false;if(G){G.paused=false;last=0}}const el=$('awayban');if(el)el.style.display='none'}
 function duelPeers(ch){const o=oppOf(ch.peers);
-  if(!o){if(D.opp&&!D.goneT){const gm=D.st==='fight'?45000:600000;awayShow(gm);D.goneT=setTimeout(()=>{D.goneT=0;awayHide();if(oppOf(D.nr?D.nr.peers():[]))return;D.opp=null;if(D.st==='fight'||D.st==='count'||D.st==='rdone'||D.st==='pick')duelEnd('left');else if(D.st==='over'){const w=$('dwait2');if(w)w.textContent='Your opponent left.'}else lobbyModal()},gm)}return}
+  if(!o){if(D.opp&&!D.goneT){const gm=600000;awayShow(gm);D.goneT=setTimeout(()=>{D.goneT=0;awayHide();if(oppOf(D.nr?D.nr.peers():[]))return;D.opp=null;if(D.st==='fight'||D.st==='count'||D.st==='rdone'||D.st==='pick')duelEnd('left');else if(D.st==='over'){const w=$('dwait2');if(w)w.textContent='Your opponent left.'}else lobbyModal()},gm)}return}
   if(D.goneT){clearTimeout(D.goneT);D.goneT=0;awayHide()}
   const pr=o.presence,first=!D.opp;D.opp=pr;recvImg(pr);if(pr.hex&&typeof pr.hex.n==='number'&&pr.hex.n!==D.lastHex){D.lastHex=pr.hex.n;if(D.st==='fight')hexMe(String(pr.hex.k),clamp(+pr.hex.d||3,1,8))}if(typeof pr.x==='number'&&typeof pr.y==='number'){const L=D.buf[D.buf.length-1];if(!L||L.x!==pr.x||L.y!==pr.y){D.buf.push({t:performance.now(),x:pr.x,y:pr.y});if(D.buf.length>16)D.buf.shift()}}
-  if(pr.res&&pr.res!==D.lastRes){D.lastRes=pr.res;if(D.st!=='lobby'&&D.st!=='idle'&&D.st!=='over'){D.resume=true;awayHide();if(G&&(D.st==='fight'||D.st==='count'))G.over=true;hideModal();show('forge');startPick();if(G)G.bn={t:'RIVAL IS BACK',life:1.4}}}
+  if(pr.res&&pr.res!==D.lastRes){D.lastRes=pr.res;if(D.st!=='lobby'&&D.st!=='idle'&&D.st!=='over'){D.resume=true;awayHide();if(G&&(D.st==='fight'||D.st==='count')){G.over=true;D.round=Math.max(0,D.round-1)}hideModal();show('forge');startPick();if(G)G.bn={t:'RIVAL IS BACK',life:1.4}}}
   if(first&&D.resume)D.lastGo=pr.go||0;
   if(first&&D.st==='lobby')startPick();
   if(D.role==='host'&&pr.wn&&D.muKey!==muKeyNow()&&D.st!=='idle')hostMatchup();muShow();
@@ -1460,8 +1460,11 @@ function drawHex(){const hx=G.hx;if(!hx)return;const p=G.p;
 
 /* 1v1 balance: every weapon ends up in the same damage band, plus a dodge for everyone */
 const DCAP=75,DFLOOR=56;
+/* fairness: every weapon is scaled toward the same raw damage, so a garden hose and a rocket launcher are both worth picking */
+function pwrMul(){let n=0;for(const ab of S.weapon.abilities){const st=abSt(ab),c=Math.max(1,Math.min(12,(ab.spawn&&ab.spawn.count)||1));n+=st.dmg*c/Math.max(st.cd,.3)}if(!(n>0))return 1;return clamp(Math.pow(70/n,.8),.6,1.7)}
 function duelGov(e,dm){const p=G.p,now=G.t,dist=Math.hypot(e.x-p.x,e.y-p.y);G.dlog=(G.dlog||[]).filter(x=>now-x.t<2.5);
   if(G.hk==='direct')dm*=1.2;else if(dist>300)dm*=Math.max(.55,1-(dist-300)/650);
+  dm*=G.pwrMul||(G.pwrMul=pwrMul());
   {const md=oppDefMul(e,dm);if(md<0)return -1;dm=md*skillMul(e)*myMu().me*(G.sd?2:1);momHit()}const sum=G.dlog.reduce((a,x)=>a+x.d,0),allowed=DCAP*2.5;if(sum+dm>allowed){const room=Math.max(0,allowed-sum);dm=room+(dm-room)*.15}
   G.dlog.push({t:now,d:dm});stat('dealt',dm);{const ls=myMods().ls;if(ls&&!myMods().noHeal)G.dHeal+=dm*ls}return dm}
 function duelBalance(dt){const e=G.rival,p=G.p;if(!e||D.st!=='fight')return;if(!G.maxR){G.maxR=Math.max(160,...S.weapon.abilities.map(ab=>abSt(ab).rng))}
@@ -1887,12 +1890,12 @@ async function start(d){let sv=d&&d.S?d:null;if(!sv){try{sv=JSON.parse(localStor
 const hot=window.claude&&window.claude.hot;
 if(hot&&hot.snapshot)hot.snapshot(()=>snap());
 setMode('armory',true);function boot2(){nextInfo();setMode(S.mode==='ai'?'ai':'armory',true);inviteBoot();resumeBoot()}
-function matchSave(){try{if(D.nr&&D.code&&D.st!=='idle'&&D.st!=='over'&&D.st!=='lobby')localStorage.setItem('wz_match',JSON.stringify({code:D.code,role:D.role,match:D.match,round:D.round,myW:D.myW,opW:D.opW,t:Date.now()}));else if(D.st==='over')localStorage.removeItem('wz_match')}catch(e){}}
+function matchSave(){try{if(D.nr&&D.code&&D.st!=='idle'&&D.st!=='over'&&D.st!=='lobby')localStorage.setItem('wz_match',JSON.stringify({code:D.code,role:D.role,match:D.match,round:D.round,myW:D.myW,opW:D.opW,st:D.st,t:Date.now()}));else if(D.st==='over')localStorage.removeItem('wz_match')}catch(e){}}
 setInterval(matchSave,2000);
 function resumeBoot(){let m=null;try{m=JSON.parse(localStorage.getItem('wz_match')||'null')}catch(e){}if(!m||Date.now()-m.t>10*60000||!S.weapon||D.nr)return;
   modal(`<h2>Back to your match?</h2><div class="dsc"><span class="b">You</span><b>${+m.myW||0} – ${+m.opW||0}</b><span class="r">Rival</span></div><p class="sub">You left the app during a 1v1. Rejoin and the score carries on. The round you left is replayed.</p><div class="row"><button class="btn" data-act="rsno">No thanks</button><button class="btn pri" data-act="rsyes">Rejoin match</button></div><p class="tiny" id="dmsg"></p>`)}
 async function resumeMatch(){let m=null;try{m=JSON.parse(localStorage.getItem('wz_match')||'null')}catch(e){}if(!m)return hideModal();show('forge');showCard('');await duelStart(m.role,m.code,true);if(!D.nr)return;
-  Object.assign(D,{match:+m.match||0,round:+m.round||0,myW:+m.myW||0,opW:+m.opW||0,resume:true});D.nr.presence({res:Date.now()}).catch(()=>{});const mm=$('dmsg');if(mm)mm.textContent='Rejoining… waiting for your rival.'}
+  Object.assign(D,{match:+m.match||0,round:Math.max(0,(+m.round||0)-((m.st==='fight'||m.st==='count')?1:0)),myW:+m.myW||0,opW:+m.opW||0,resume:true});D.nr.presence({res:Date.now()}).catch(()=>{});const mm=$('dmsg');if(mm)mm.textContent='Rejoining… waiting for your rival.'}
 function inviteBoot(){const m=/^#m-([a-z0-9]{4})$/i.exec(location.hash||'');if(!m)return;D.pendingJoin=m[1].toLowerCase();try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
   if(S.weapon&&!S.weapon.painting){show('forge');showCard('');duelModal();const c=$('dcode');if(c)c.value=D.pendingJoin.toUpperCase();const j=D.pendingJoin;D.pendingJoin='';duelStart('guest',j)}
   else{let b=$('swapban');if(!b){b=document.createElement('div');b.id='swapban';$('forge').prepend(b)}b.textContent='You’ve been invited to a 1v1 match. Pick or forge a weapon, then tap 1v1 online to join.';b.classList.remove('hide')}}
