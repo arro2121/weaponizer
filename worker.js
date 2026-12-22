@@ -1,27 +1,28 @@
 // Weaponizer on Cloudflare: serves the game, relays 1v1 matches, and (optionally) runs the AI forge.
 export class Room {
-  constructor(state, env) { this.state = state; this.peers = new Map(); this.timer = null; }
+  constructor(state, env) { this.state = state; this.peers = new Map(); }
   async fetch(req) {
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected a WebSocket', { status: 426 });
     if (this.peers.size >= 4) return new Response('This match is full', { status: 403 });
     const pair = new WebSocketPair(); const [client, server] = Object.values(pair); server.accept();
     const id = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+    // tell the newcomer who is here, and everyone else that someone joined
+    server.send(JSON.stringify({ t: 'hello', id, list: [...this.peers].map(([peer, v]) => ({ peer, presence: v.p })) }));
+    this.others(id, { t: 'j', peer: id });
     this.peers.set(id, { ws: server, p: {} });
     server.addEventListener('message', ev => {
       if (typeof ev.data !== 'string' || ev.data.length > 6000) return;
       let m; try { m = JSON.parse(ev.data); } catch { return; }
-      if (m && m.t === 'p' && m.s && typeof m.s === 'object') { const me = this.peers.get(id); if (me) { me.p = m.s; this.queue(); } }
+      if (!m || m.t !== 'p' || !m.s || typeof m.s !== 'object') return;
+      const me = this.peers.get(id); if (!me) return;
+      for (const k in m.s) { if (m.s[k] === null) delete me.p[k]; else me.p[k] = m.s[k]; }
+      this.others(id, { t: 'u', peer: id, s: m.s }); // forward only what changed, straight away
     });
-    const bye = () => { if (this.peers.delete(id)) this.queue(); };
+    const bye = () => { if (this.peers.delete(id)) this.others(id, { t: 'l', peer: id }); };
     server.addEventListener('close', bye); server.addEventListener('error', bye);
-    server.send(JSON.stringify({ t: 'hello', id })); this.queue();
     return new Response(null, { status: 101, webSocket: client });
   }
-  queue() { if (this.timer) return; this.timer = setTimeout(() => { this.timer = null; this.send(); }, 30); }
-  send() {
-    const msg = JSON.stringify({ t: 'peers', list: [...this.peers].map(([peer, v]) => ({ peer, presence: v.p })) });
-    for (const [, v] of this.peers) { try { v.ws.send(msg); } catch {} }
-  }
+  others(from, obj) { const msg = JSON.stringify(obj); for (const [k, v] of this.peers) if (k !== from) { try { v.ws.send(msg); } catch {} } }
 }
 
 export default {
