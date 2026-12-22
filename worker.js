@@ -106,7 +106,9 @@ export default {
       }
       return Response.json(out);
     }
-    if (url.pathname === '/api/status') return Response.json({ ai: !!(env.ANTHROPIC_API_KEY || env.AI), provider: env.ANTHROPIC_API_KEY ? 'claude' : env.AI ? 'cloudflare' : 'none' });
+    // The online version forges from the built-in weapon database only: no AI, no API key is ever used.
+    if (url.pathname === '/api/status') return Response.json({ ai: false, provider: 'database' });
+    if (url.pathname === '/api/claude' || url.pathname === '/api/aitest') return Response.json({ error: 'AI forging is turned off on this site' }, { status: 410 });
     if (url.pathname === '/api/claude' && req.method === 'POST') {
       if (!env.ANTHROPIC_API_KEY && !env.AI) return Response.json({ error: 'AI forge is not set up' }, { status: 404 });
       let body; try { body = await req.json(); } catch { return Response.json({ error: 'Bad request' }, { status: 400 }); }
