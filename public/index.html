@@ -572,7 +572,7 @@ async function forge(){
         if(lim&&lim.webSearch){let need=true;try{const a=await Promise.race([sm(GATE(text),{modelTier:'quick'}),new Promise(r=>setTimeout(()=>r(null),6000))]);if(a&&typeof a.text==='string')need=/yes/i.test(a.text)}catch(e){}
           if(need){$('busyt').textContent='Researching it on the web';try{const r=await sm.json(RPROMPT(text),{webSearch:true,modelTier:'default'});if(r&&typeof r==='object'&&r.topic){notes=r;srcs=(Array.isArray(r.sources)?r.sources:[]).filter(s=>s&&typeof s.url==='string'&&/^https:\/\//.test(s.url)).slice(0,4).map(s=>({title:String(s.title||s.url).slice(0,90),url:s.url}))}}catch(e){}}}}
       const ap=notes&&notes.appearance?' Reference: '+String(notes.appearance).slice(0,400)+(Array.isArray(notes.parts)?' Parts: '+notes.parts.slice(0,10).join('; ').slice(0,500):''):'';
-      const P={n:0};painting=paint(sm,text+ap,text,null,false,'quick',n=>{P.n=n});P.p=painting;
+      const P={n:0};painting=paint(sm,text+ap,text,null,false,'default',n=>{P.n=n});P.p=painting;
       $('busyt').textContent='Designing its moves';
       v=await sm.json(makePrompt(text,notes),{modelTier:'default'});w=normW(v,fb);if(v)FPEND={id,key:fcKey(text),v};
       if(v){const needAlt=typeof v.art_alt==='string'&&v.art_alt.length>8&&w.abilities.some(a=>a.spawn&&a.spawn.sprite==='alt');painting={main:P,alt:needAlt?paint(sm,v.art_alt.slice(0,700),text,'alt',false,'quick',null):null}}else painting=null}
@@ -1277,7 +1277,7 @@ $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-act]');i
 
 /* ---------- 1v1 online duel ---------- */
 let ROOMP=null;function getRoom(){if(!ROOMP)ROOMP=(async()=>{try{return window.claude&&window.claude.use?await window.claude.use('room'):null}catch(e){return null}})();return ROOMP}
-const WZVER='12-22n';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
+const WZVER='12-22o';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
 const DHP=1000,BLUE='#3aa0ff',RED='#ff4a4a';
 const D={nr:null,code:'',role:'',opp:null,unsub:null,lastGo:0,st:'idle',sendT:0,atkN:0,rematch:false,round:0,match:0,myW:0,opW:0,lastOppAtk:0,fx:[],saveHp:0,saveMax:0,result:'',img:null,imgH:'',ici:0,icT:0,rimg:{},rso:null,rURL:'',rH:'',koSent:0,buf:[],imm:[],def:[],ready:false,psig:'',swap:false};
 /* coordinates are sent in the host's frame; the guest sees the arena turned round so each player starts at the bottom */
