@@ -257,7 +257,7 @@ const sample=Object.assign(async(input,o)=>{const text=await ask(input,o&&o.mode
   json:async(input,o)=>{const t=await ask(input+'\n\nReply with only the JSON.',o&&o.modelTier);const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw{code:'upstream_error'};return JSON.parse(t.slice(a,b+1))},
   limits:async()=>({images:false,webSearch:false})});
 window.claude={use:async n=>{if(n==='room')return room;if(n==='sample'){const s=await status();window.__noAI=!s.ai;return s.ai?sample:null}return null}};
-status().then(s=>{window.__noAI=!s.ai;if(typeof window.__modeUI==='function')window.__modeUI()})})();
+status().then(s=>{window.__noAI=!s.ai;window.__smart=!!s.smart;if(typeof window.__modeUI==='function')window.__modeUI()})})();
 </script>
 <script>
 {
@@ -784,13 +784,16 @@ function find(text){const s0=clean(text),cut=s0.search(/ (made of|made from|of|w
 function find1(s){let best=null;const words=s.trim().split(' ');for(let i=0;i<words.length;i++)for(let j=Math.min(words.length,i+6);j>i;j--){const p=words.slice(i,j).join(' ');let e=IDX.get(p);if(!e&&p.endsWith('s'))e=IDX.get(p.slice(0,-1));if(!e&&p.endsWith('es'))e=IDX.get(p.slice(0,-2));if(e){const sc=p.length*2+j*3;if(!best||sc>best.sc)best={e,sc,p};break}}return best}
 const titled=t=>{let nm='';for(const x of String(t).replace(/^(a|an|the|my)\s+/i,'').split(/\s+/).filter(Boolean)){const w=x[0].toUpperCase()+x.slice(1);if((nm+' '+w).trim().length>26)break;nm=(nm+' '+w).trim()}return nm};
 function hash(s){let h=2166136261;for(const c of s)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0}
-function build(text){const s=clean(text),hit=find(text);let base=hit?hit.e:{k:'thing',kind:'thing',mat:'plastic',el:'none',rar:'common'};
-  let el=base.el;for(const k in ELW)if(ELW[k].test(s)){el=k;break}
+function build(text,ov){ov=ov||{};const s=clean(text),hit=find(text);let base=hit?hit.e:{k:'thing',kind:'thing',mat:'plastic',el:'none',rar:'common'};
+  if(ov.kind&&KIND[ov.kind]&&ov.kind!==base.kind&&(!hit||base.kind==='thing'))base=Object.assign({},base,{kind:ov.kind,mat:ov.kind==='orb'?'#9fe6ff,#ffffff':base.mat==='plastic'&&!['thing','fruit','ball','creature'].includes(ov.kind)?'steel':base.mat});
+  let el=base.el;for(const k in ELW)if(ELW[k].test(s)){el=k;break}if(ov.element&&(ELW[ov.element]||ov.element==='none'))el=ov.element;
   let c1,c2;const mm=base.mat.split(',');if(mm.length===2&&mm[0][0]==='#'){c1=mm[0];c2=mm[1]}else{c1=MAT[base.mat]||MAT.steel;c2=el!=='none'?ELC2[el][1]:(base.kind==='sword'||base.kind==='greatsword'?'#e0b040':lt(c1,.35))}
   for(const k in MATW)if(MATW[k].test(s)){c1=MAT[k];break}
+  const hexOK=x=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x);
   if(el!==base.el&&el!=='none'&&!Object.keys(MATW).some(k=>MATW[k].test(s))){if(['orb','staff','wand','raygun','sprayer','creature','become','plant'].includes(base.kind)||base.mat==='steel'||base.mat==='iron'){c1=base.kind==='orb'?ELC2[el][0]:c1;c2=ELC2[el][1]}}
   if(base.kind==='thing'||base.kind==='fruit'||base.kind==='ball'||base.kind==='creature'){const h=hash(s),pal=['#e5484d','#ff8c1a','#ffd23f','#4caf50','#3a7fe0','#8a4fe0','#ff7ab8','#8a5a2e','#20b2aa','#9aa4ae'];if(!Object.keys(MATW).some(k=>MATW[k].test(s))&&base.mat==='plastic'||base.kind==='creature'&&base.mat==='#8a5a2e,#ffd23f')c1=pal[h%pal.length];if(base.kind!=='orb')c2=el!=='none'?ELC2[el][1]:pal[(h>>>4)%pal.length]}
   if((base.kind==='creature'||base.kind==='become')&&!Object.keys(MATW).some(k=>MATW[k].test(s))&&el==='none'){const nm3=(hit?hit.p:'')+' '+s;for(const[r,c]of[[/shark|dolphin|whale|seal|wolf|rhino|hippo|elephant|gorilla|rat\b|mouse|koala|raccoon|mammoth|walrus|robot|mech|golem/,'#8a96a3'],[/t-rex|t rex|dino|raptor|frog|toad|turtle|crocodile|alligator|snake|lizard|iguana|dragon|goblin|orc|ogre|troll|zombie|slime|cactus|mantis|grasshopper|caterpillar|komodo|gecko|chameleon/,'#4caf50'],[/lion|tiger|fox|cheetah|goldfish|phoenix|orangutan|clownfish|leopard|jaguar|lynx|giraffe/,'#ff8c1a'],[/bear|dog|puppy|horse|pony|monkey|chimp|eagle|owl|hawk|falcon|beaver|deer|reindeer|moose|elk|cow|bull|ox|bison|buffalo|camel|squirrel|chipmunk|hamster|sloth|kangaroo|otter|badger|wolverine|turkey|sparrow|boar|minotaur|centaur|yak|llama|alpaca|cockroach|bigfoot|sasquatch|werewolf|caveman|viking|cowboy/,'#8a5a2e'],[/penguin|panda|skunk|zebra|orca|crow|raven|bat\b|spider|tarantula|ninja|black cat|beetle|ant\b|ants|scorpion|vulture|assassin/,'#3a3f48'],[/pig|flamingo|axolotl|pink|shrimp|unicorn/,'#ff9ec4'],[/bee\b|bees|wasp|hornet|chick|duck|canary|lion king|giraffe|banana/,'#ffd23f'],[/ghost|yeti|polar|swan|sheep|goat|ram\b|rabbit|bunny|hare|seagull|pegasus|snowman|mummy|skeleton|angel/,'#e8eef4'],[/jellyfish|octopus|squid|kraken|wizard|genie|fairy|pixie|eggplant/,'#9a5ae0'],[/ladybug|crab|lobster|demon|devil|cardinal|parrot|rooster|imp|vampire/,'#d8343a'],[/fish|ray\b|stingray|blue whale|dolphin|bluebird|jay|mermaid|siren|naga|smurf/,'#3a7fe0']])if(r.test(nm3)){c1=c;break}}
+  if(Array.isArray(ov.colors)&&hexOK(ov.colors[0])){c1=ov.colors[0];if(hexOK(ov.colors[1]))c2=ov.colors[1]}
   const K=KIND[base.kind],size=Object.keys(ADJ).reduce((m,a)=>s.includes(' '+a+' ')?ADJ[a]:m,1);
   const exact=hit&&clean(hit.p).trim()===s.trim(),nm=titled(text)||'Mystery Weapon';
   const abil=JSON.parse(JSON.stringify(K.ab(el)));for(const a of abil)if(a.spawn){if(size!==1)a.spawn.size=+(a.spawn.size*size).toFixed(2);if(el!=='none'&&EH[el]&&(a.spawn.on_hit==='none'||a.spawn.on_hit==='burst'))a.spawn.on_hit=EH[el];if(el==='fire'&&!a.spawn.trail)a.spawn.trail='particles'}
@@ -802,7 +805,40 @@ function build(text){const s=clean(text),hit=find(text);let base=hit?hit.e:{k:'t
   const A={c1,c2,gl:el!=='none'||/magic|holy|light|energy|laser|plasma/.test(s),sym,ini:(nm[0]||'?').toUpperCase()};
   let art=ART[base.kind]||ART.thing;if(base.kind==='creature'||base.kind==='become'){art=ART.creature;const nm2=(hit?hit.p:'')+' '+s;for(const[r,k]of SUBS)if(r.test(nm2)){art=CRE[k];break}if(base.kind==='become'&&/robot|mech|gundam|armor|armour|suit|exo/.test(nm2))art=ART.robot}
   return{k:[base.k],svg:SVGW(art(A),c1,c2),alt:K.alt==='arrow'?ARROW(c2):'',v,db:true,exact,matched:hit?hit.p:''}}
-return{build,find,titled,mods:t=>{const s=clean(t);return Object.values(ELW).some(r=>r.test(s))||Object.values(MATW).some(r=>r.test(s))},count:IDX.size,names:()=>META.map(e=>e.k)}})();
+const STOP=new Set('a an the my your of with made from and that which who is are it its to in on for by very super really one big giant huge mega tiny mini small little'.split(' '));
+function extra(text){const s=clean(text),h=find(text);let rest=s;if(h)rest=rest.replace(' '+h.p+' ',' ');for(const r of[...Object.values(ELW),...Object.values(MATW)])rest=rest.replace(new RegExp(r.source,'g'),' ');return rest.trim().split(' ').filter(w=>w&&!STOP.has(w)&&w.length>1)}
+return{build,find,titled,extra,kinds:Object.keys(KIND),mods:t=>{const s=clean(t);return Object.values(ELW).some(r=>r.test(s))||Object.values(MATW).some(r=>r.test(s))},count:IDX.size,names:()=>META.map(e=>e.k)}})();
+
+/* ---------- smart forge (online): Cloudflare's free AI reads the description, the database draws it ---------- */
+const SMARTP=t=>`You design a weapon for a fair 2D arena fighting game from a player's description. Follow the description exactly: if they say "one thin stream", make one thin stream; if they say it blinds the other player, use a hex. Any idea is allowed, but keep it fair: big hits are slow (cooldown 3-8), wide areas and many projectiles hit softly (damage 1-4), single precise hits can hit hard (up to 14). No instant kills, no permanent invincibility.
+Description: "${String(t).slice(0,240).replace(/"/g,"'")}"
+Reply with ONLY this JSON:
+{"thing":"closest plain name for what it is, 1-3 words, e.g. garden hose, battle axe, shark, fire powers, ray gun",
+"kind":"one of ${DBX.kinds.join(', ')}",
+"element":"none, fire, ice, lightning, poison or shadow",
+"colors":["#hex main","#hex accent"],
+"name":"cool name, max 24 characters","how":"one sentence on how it fights","flavor":"one funny sentence","power_note":"how its power was kept fair, max 80 characters",
+"abilities":[ up to 3 of {"name":"2-3 words","action":"swing, stab, overhead, throw, toss, shoot, aim, bow, cast, point, punch, spin, plant, summon, bowl or none","control":"tap, hold, toggle or auto","cooldown":seconds 0.2-8,
+ "spawn":{"sprite":"main (the weapon itself) or particle","origin":"hand, player, target, sky_above_target or around_player","direction":"at_target, spread, ring or each_enemy","motion":"straight, arc, homing, boomerang, bounce, roll, fall, orbit_player, chase, stay, swing, stab, slam, beam or stream","count":1-8,"speed":4-20,"duration":0.3-4,"size":0.2-3,"damage":1-14,"pierce":0-99,"spin":0-6,"on_hit":"none, explode, shockwave, burst, splat, chain, pull, push, freeze, burn, poison, stick, stun or ricochet","on_end":"none, explode, shockwave, splat or puddle","trail":"none, particles, ribbon or smoke"},
+ "self":"none, dash_at_target, leap_to_target, teleport_to_target, spin, grow, heal, shield, invisible or speed_boost",
+ "hex":{"kind":"blind, ink, fog, flip, mirror, invert, freeze, slow, silence, drunk, shake or shrink","seconds":2-5} (only if it messes with the other player; otherwise leave hex out) } ]}
+Use "stream" with count 1 for hoses, sprays and breath. Use sprite "main" only when the weapon itself is swung, thrown or stabbed.`;
+let SMART_OFF=0;
+async function smartAsk(text){if(!window.__smart||Date.now()<SMART_OFF)return null;
+  const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),16000);
+  try{const r=await fetch('/api/smart',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:SMARTP(text)}),signal:ctl.signal});
+    if(r.status===429){SMART_OFF=Date.now()+30*60000;return{off:'limit'}}if(!r.ok){SMART_OFF=Date.now()+60000;return null}
+    const j=await r.json(),t=String(j.text||''),a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)return null;
+    let o;try{o=JSON.parse(t.slice(a,b+1))}catch(e){try{o=JSON.parse(t.slice(a,b+1).replace(/,\s*([}\]])/g,'$1'))}catch(e2){return null}}return o&&typeof o==='object'?o:null}
+  catch(e){return null}finally{clearTimeout(to)}}
+function smartMerge(text,o){const kind=DBX.kinds.includes(o.kind)?o.kind:null,thing=String(o.thing||'').slice(0,40);
+  const hit=DBX.find(text),a=DBX.build(hit?text:(thing?thing+' '+text:text),{kind:hit?null:kind,element:o.element,colors:o.colors});
+  const v=a.v,cl=(x,n)=>String(x||'').replace(/\s+/g,' ').trim().slice(0,n);
+  if(cl(o.name,26))v.name=cl(o.name,26);if(cl(o.how,140))v.how=cl(o.how,140);if(cl(o.flavor,120))v.flavor=cl(o.flavor,120);v.power_note=cl(o.power_note,90);
+  const abs=Array.isArray(o.abilities)?o.abilities.filter(x=>x&&typeof x==='object'&&(x.spawn||x.self||x.hex)).slice(0,3):[];
+  if(abs.length){for(const x of abs){x.name=cl(x.name,22)||'Attack';if(x.spawn&&typeof x.spawn==='object'){const sp=x.spawn;if(sp.count)sp.count=Math.max(1,Math.min(8,+sp.count||1));if(sp.motion==='stream')sp.count=1;if(v.form!=='hold'&&sp.sprite==='main'&&!['chase','orbit_player','stay','grow'].includes(sp.motion))sp.sprite='particle'}else delete x.spawn;if(x.hex&&typeof x.hex!=='object')delete x.hex}
+    if(v.form==='become'||v.form==='ride'){const keep=v.abilities.filter(x=>x.trigger==='always');v.abilities=[...keep,...abs].slice(0,3)}else v.abilities=abs}
+  a.smart=true;return a}
 
 function armoryFind(t){const s=' '+t.toLowerCase().replace(/[’'`]/g,'').replace(/[^a-z0-9ö ]+/g,' ')+' ';let best=null,bs=0;for(const a of ARM)for(const k of a.k){if(s.includes(' '+k+' ')||s.includes(' '+k+'s ')){const sc=k.length;if(sc>bs){bs=sc;best=a}}}return best}
 
@@ -843,10 +879,12 @@ async function forge(){
   if(painting){w.painting=true;showCard(note);paintWatch(id,w,painting)}else showCard(note)}
 async function armoryForge(text){const id=++forgeId;$('paintl').classList.add('hide');let a=armoryFind(text);const fb=guessText(text);let w,c=null,c2=null,note='';
   {const h=DBX.find(text),ak=a?Math.max(...a.k.filter(k=>(' '+text.toLowerCase()+' ').includes(k)).map(k=>k.length),0):0;let rest=' '+text.toLowerCase().replace(/[’'`]/g,'')+' ';if(a)for(const k of a.k)rest=rest.split(' '+k+' ').join(' ');if(!a||(h&&h.p.length>ak)||(a&&DBX.mods(rest))){a=DBX.build(text)}}
+  let snote='';{const ext=DBX.extra(text).filter(w=>!(a&&!a.db&&a.k.some(k=>k.split(' ').includes(w))));if(window.__smart&&Date.now()>=SMART_OFF&&ext.length){const fbb=$('forgeb'),old=fbb.innerHTML;fbb.disabled=true;fbb.textContent='Reading your description…';let o=null;try{o=await smartAsk(text)}finally{fbb.innerHTML=old;fbb.disabled=false}if(id!==forgeId)return;if(o&&o.off)snote='Today’s free AI is used up, so this one came straight from the database. It resets at midnight.';else if(o){try{a=smartMerge(text,o)}catch(e){}}}}
   if(a){w=normW(JSON.parse(JSON.stringify(a.v)),fb);if(a.db)w.name=a.v.name;else{const kk=a.k.find(k=>(' '+text.toLowerCase().replace(/[’'`]/g,'')+' ').includes(' '+k+' '));if(kk&&text.trim().toLowerCase()!==kk&&text.trim().split(/\s+/).length>1)w.name=DBX.titled(text)}try{c=await svgToCanvas(a.svg);if(c)c=finishArt(c)}catch(e){}if(a.alt){try{c2=await svgToCanvas(a.alt);if(c2)c2=finishArt(c2)}catch(e){}}}
   else{w=fb;note='That one isn’t in the free armory yet, so this is a simple stand-in. Pick an armory weapon below, or switch to AI forge to make anything.';try{c=await svgToCanvas(fallbackSvg(text,w,fb.tk))}catch(e){}}
   if(id!==forgeId)return;if(!c){c=mk(256,256);const x=c.getContext('2d');x.fillStyle=w.colors[0];x.beginPath();x.arc(128,128,100,0,TAU);x.fill()}
   if(!a)w.facing=fb.facing;w.desc=text;w.sources=[];w.painting=false;raw=cropCanvas(c);rawURL=raw.toDataURL('image/png');raw2=c2?cropCanvas(c2):null;raw2URL=raw2?raw2.toDataURL('image/png'):'';
+  if(a&&a.smart&&a.v.power_note)w.powerNote=a.v.power_note;if(a&&a.smart&&a.v.flavor)w.flavor=a.v.flavor;if(snote)note=snote;
   S.weapon=w;buildSprites();save();SFX.forge();showCard(note)}
 function paintWatch(id,w,pt){const lab=$('paintl');lab.classList.remove('hide');const tk=setInterval(()=>{if(id!==forgeId){clearInterval(tk);return}const pc=Math.min(97,Math.round(pt.main.n/4500*100));lab.textContent='Painting the real picture · '+pc+'%';$('fightb').textContent='Painting · '+pc+'%'},300);
   Promise.all([pt.main.p,pt.alt]).then(async([c,c2])=>{clearInterval(tk);if(id!==forgeId||S.weapon!==w)return;lab.classList.add('hide');w.painting=false;setFight();
@@ -1534,7 +1572,7 @@ $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-act]');i
 
 /* ---------- 1v1 online duel ---------- */
 let ROOMP=null;function getRoom(){if(!ROOMP)ROOMP=(async()=>{try{return window.claude&&window.claude.use?await window.claude.use('room'):null}catch(e){return null}})();return ROOMP}
-const WZVER='12-22r';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
+const WZVER='12-22s';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
 const DHP=1000,BLUE='#3aa0ff',RED='#ff4a4a';
 const D={nr:null,code:'',role:'',opp:null,unsub:null,lastGo:0,st:'idle',sendT:0,atkN:0,rematch:false,round:0,match:0,myW:0,opW:0,lastOppAtk:0,fx:[],saveHp:0,saveMax:0,result:'',img:null,imgH:'',ici:0,icT:0,rimg:{},rso:null,rURL:'',rH:'',koSent:0,buf:[],imm:[],def:[],ready:false,psig:'',swap:false};
 /* coordinates are sent in the host's frame; the guest sees the arena turned round so each player starts at the bottom */

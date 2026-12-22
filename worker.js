@@ -26,37 +26,7 @@ export class Room {
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function claudeAsk(env, prompt, tier) {
-  // Cheap and fast: Haiku for drawings and quick calls, Sonnet for designing the weapon.
-  const models = (tier === 'quick' ? [env.QUICK_MODEL, 'claude-haiku-5-5', 'claude-sonnet-5-6'] : [env.MODEL, 'claude-sonnet-5-6', 'claude-haiku-5-5']).filter(Boolean);
-  let code = 'busy', detail = '';
-  for (const model of models) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      let r;
-      try {
-        r = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', 'x-api-key': String(env.ANTHROPIC_API_KEY).trim(), 'anthropic-version': '2023-06-01' },
-          body: JSON.stringify({ model, max_tokens: tier === 'quick' ? 5000 : 7000, messages: [{ role: 'user', content: prompt }] }),
-        });
-      } catch (e) { detail = String(e); await sleep(800); continue; }
-      if (r.ok) {
-        const j = await r.json();
-        const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
-        if (text) return { text };
-        detail = 'empty reply'; break;
-      }
-      const body = await r.text(); detail = r.status + ' ' + body.slice(0, 300);
-      if (r.status === 401 || r.status === 403) return { code: 'bad_key', detail };
-      if (/credit balance|billing|purchase credits/i.test(body)) return { code: 'no_credit', detail };
-      if (r.status === 404 || /model/i.test(body) && r.status === 400) break; // try next model
-      if (r.status === 429 || r.status >= 500) { await sleep(1500); continue; }
-      break;
-    }
-  }
-  return { code, detail };
-}
-async function freeAsk(env, prompt) {
+async function freeAsk(env, prompt, maxTok) {
   if (!env.AI) return { code: 'busy', detail: 'no AI binding' };
   const models = [env.WAI_MODEL, '@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/zai-org/glm-4.7-flash'].filter(Boolean);
   const pick = out => {
@@ -73,7 +43,7 @@ async function freeAsk(env, prompt) {
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const out = await env.AI.run(model, { messages: [{ role: 'user', content: prompt }], max_tokens: 6000, temperature: 0.7 });
+        const out = await env.AI.run(model, { messages: [{ role: 'user', content: prompt }], max_tokens: maxTok || 6000, temperature: 0.6 });
         const text = pick(out);
         if (text && text.trim()) return { text };
         detail = 'empty reply from ' + model; break;
@@ -96,35 +66,19 @@ export default {
       if (!/^[a-z0-9][a-z0-9_.-]{0,47}$/.test(room)) return new Response('Bad room name', { status: 400 });
       return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(req);
     }
-    if (url.pathname === '/api/aitest') {
-      const out = { claude_key_set: !!env.ANTHROPIC_API_KEY };
-      if (env.ANTHROPIC_API_KEY) { const r = await claudeAsk(env, 'Reply with the word ready.'); out.claude = r.text ? 'OK: ' + r.text.slice(0, 40) : 'ERROR ' + r.code + ': ' + r.detail; }
-      if (!env.AI) { out.cloudflare_ai = 'No AI binding'; return Response.json(out); }
-      for (const m of ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/zai-org/glm-4.7-flash']) {
-        try { const r = await env.AI.run(m, { messages: [{ role: 'user', content: 'Reply with the word ready.' }], max_tokens: 20 }); out[m] = JSON.stringify(r).slice(0, 160); }
-        catch (e) { out[m] = 'ERROR: ' + String((e && e.message) || e).slice(0, 200); }
-      }
-      return Response.json(out);
+    // Online, the forge uses the built-in database plus Cloudflare's FREE AI (Workers AI) to read descriptions.
+    // No Anthropic/Claude key is ever used here.
+    if (url.pathname === '/api/status') return Response.json({ ai: false, smart: !!env.AI, provider: 'database' });
+    if (url.pathname === '/api/aitest') return Response.json({ error: 'off' }, { status: 410 });
+    if (url.pathname === '/api/smart' && req.method === 'POST') {
+      let body = {}; try { body = await req.json(); } catch (e) {}
+      const prompt = String(body.prompt || '').slice(0, 6000);
+      if (!prompt) return Response.json({ error: 'empty' }, { status: 400 });
+      const w2 = await freeAsk(env, prompt, 1400);
+      if (w2.text) return Response.json({ text: w2.text });
+      return Response.json({ error: w2.code, detail: w2.detail }, { status: w2.code === 'free_limit' ? 429 : 502 });
     }
-    // The online version forges from the built-in weapon database only: no AI, no API key is ever used.
-    if (url.pathname === '/api/status') return Response.json({ ai: false, provider: 'database' });
-    if (url.pathname === '/api/claude' || url.pathname === '/api/aitest') return Response.json({ error: 'AI forging is turned off on this site' }, { status: 410 });
-    if (url.pathname === '/api/claude' && req.method === 'POST') {
-      if (!env.ANTHROPIC_API_KEY && !env.AI) return Response.json({ error: 'AI forge is not set up' }, { status: 404 });
-      let body; try { body = await req.json(); } catch { return Response.json({ error: 'Bad request' }, { status: 400 }); }
-      const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 30000) : '';
-      if (!prompt) return Response.json({ error: 'Empty prompt' }, { status: 400 });
-      let why = '';
-      if (env.ANTHROPIC_API_KEY) {
-        const r = await claudeAsk(env, prompt, body.tier === 'quick' ? 'quick' : 'default');
-        if (r.text) return Response.json({ text: r.text, via: 'claude' });
-        why = r.code;
-        if (!env.AI) return Response.json({ error: why, detail: r.detail }, { status: 502 });
-      }
-      const w = await freeAsk(env, prompt);
-      if (w.text) return Response.json({ text: w.text, via: 'cloudflare' });
-      return Response.json({ error: why || w.code, detail: w.detail }, { status: (why || w.code) === 'free_limit' ? 429 : 502 });
-    }
+    if (url.pathname === '/api/claude') return Response.json({ error: 'off' }, { status: 410 });
     return env.ASSETS.fetch(req);
   },
 };
