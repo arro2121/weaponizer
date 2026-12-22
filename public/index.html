@@ -75,7 +75,7 @@ h1{margin:0;font:700 clamp(32px,10vw,50px)/1 "Chakra Petch",sans-serif;backgroun
     <label for="desc">Describe your weapon</label>
     <textarea id="desc" maxlength="600" rows="3" placeholder="A frozen strawberry that shoots ice seeds" autocomplete="off"></textarea>
     <div class="cnt"><span id="dhint">Anything you can imagine. The AI builds it and decides how it fights.</span><span id="dcount">0 / 600</span></div>
-    <label class="rs"><input type="checkbox" id="research" checked> Research it on the web first (slower, more accurate)</label>
+    <label class="rs"><input type="checkbox" id="research"> Research it on the web first (slower, more accurate)</label>
     <div id="busy" class="hide"><div>
      <svg class="hammer" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="hmS" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#eef1f5"/><stop offset="1" stop-color="#6b7480"/></linearGradient></defs><rect x="28" y="22" width="8" height="38" rx="3" fill="#7a5a3a"/><rect x="12" y="8" width="40" height="18" rx="4" fill="url(#hmS)"/></svg>
      <b>Forging…</b><div id="busyt">Reading your idea</div></div></div>
@@ -110,6 +110,8 @@ h1{margin:0;font:700 clamp(32px,10vw,50px)/1 "Chakra Petch",sans-serif;backgroun
 @keyframes vsl{from{transform:translateX(-110%)}}@keyframes vsr{from{transform:translateX(110%)}}@keyframes vsm{from{transform:scale(3);opacity:0}}@keyframes vsf{0%,82%{opacity:1}100%{opacity:0}}
 .imv{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0;text-align:left}.imv div{background:rgba(255,255,255,.05);border-radius:10px;padding:8px}.imv b{display:block;font:700 13px 'Chakra Petch',sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.imv b.b{color:#3aa0ff}.imv b.r{color:#ff4a4a}.imv span{font-size:12px;color:#aab1bc}
 .imgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}.btn:disabled{opacity:.45;filter:saturate(.3);box-shadow:none}
+.twh{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 2px}.twh b{font:700 16px 'Chakra Petch',sans-serif}.twh span{font:700 14px 'Chakra Petch',sans-serif;color:#ffd23f}.tcr{margin:0 0 8px;font-size:13px;color:#aab1bc}.tcr b{color:#ffd23f}
+.trow{display:grid;grid-template-columns:minmax(0,1fr) 40px auto 40px;align-items:center;gap:6px;margin:4px 0}.trow b{display:block;font:700 14px 'Chakra Petch',sans-serif}.trow span{display:block;font-size:12px;color:#8d94a0}.tb{width:40px;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:#1e2229;color:#fff;font:700 20px/1 'Chakra Petch',sans-serif}.tb:disabled{opacity:.3}.tpips{display:flex;gap:2px}.tpips u{width:6px;height:16px;border-radius:2px;background:rgba(255,255,255,.12)}.tpips u.on{background:linear-gradient(#ffb03a,#e23d3d)}
 .dpk{display:flex;gap:6px;margin:6px 0}.dch{flex:1;min-height:36px;display:grid;place-items:center;border-radius:10px;border:1px dashed rgba(255,255,255,.2);font:600 12px 'Chakra Petch',sans-serif;color:#7d8490;padding:2px 4px;background:none}.dch.on{border:1px solid #7fc0ff;background:#1d4f9a;color:#fff}
 .dq{width:100%;min-height:42px;border-radius:10px;border:1px solid rgba(255,255,255,.16);background:#11141a;color:#fff;font-size:16px;padding:0 12px;margin:4px 0}
 .dgr{display:flex;gap:6px;overflow-x:auto;padding:4px 0;scrollbar-width:none}.dgb{flex:none;min-height:34px;padding:0 12px;border-radius:999px;border:1px solid rgba(255,255,255,.16);background:#1a1d24;color:#cfd5de;font:600 13px 'Chakra Petch',sans-serif}.dgb.on{background:#e23d3d;border-color:#ff7a59;color:#fff}
@@ -145,6 +147,7 @@ h1{margin:0;font:700 clamp(32px,10vw,50px)/1 "Chakra Petch",sans-serif;backgroun
      <div><div id="wrar"></div><h2 id="wname"></h2><div class="chips" id="wchips"></div><div id="wwhat"></div></div>
     </div>
     <div id="wstats"></div>
+    <div id="wtune"></div>
     <div id="wplay"></div>
     <p id="wflav"></p>
     <p id="wnote"></p>
@@ -373,8 +376,8 @@ ART
 "main_facing" and "alt_facing": "up" for upright pointed things, "right" for side-on creatures and vehicles, "round" for round or symmetric things.
 Also: "element": fire, ice, lightning, poison, shadow or none (enemies have weaknesses and immunities to these, so pick what the description implies). "shape": particle shape: drop, seed, leaf, petal, star, heart, note, spark, bubble, flame, snowflake, crumb, coin, bolt, smoke or square. "colors": two hex colours true to it. "idle": bob, spin, pulse, sway, wiggle or still. "sound": squish, clang, whoosh, pop, zap, crunch, boing, chime, thud or splash. "rarity": common, rare, epic or legendary, from how creative the description is.`;
 const PROMPT_B=`Reply with only a JSON object, no other text:
-{"name":"fun name, at most 24 characters","what":"what it is, 2 to 4 words","how":"one short sentence saying literally what happens in battle","form":"...","form_size":1.5,"contact_damage":0,"move_speed":1,"main_facing":"...","alt_facing":"...","is_person":false,"handheld":true,"grip":0.15,"element":"...","shape":"...","colors":["#rrggbb","#rrggbb"],"idle":"...","sound":"...","rarity":"...","abilities":[...],"flavor":"one witty sentence, at most 90 characters","art_alt":""}`;
-const makePrompt=(t,notes)=>PROMPT_A+'\n\nThe player described: "'+t.replace(/["\\]/g,"'")+'"\n\n'+(notes?'RESEARCH NOTES found on the web about what they described. Use them so the weapon is accurate: draw every listed part in its real colours, and turn the listed powers into abilities (one ability per major power where possible, up to 6):\n'+JSON.stringify({topic:notes.topic,appearance:notes.appearance,parts:notes.parts,powers:notes.powers,how_used:notes.how_used}).slice(0,3000)+'\n\n':'')+FIDELITY+PROMPT_B;
+{"name":"fun name, at most 24 characters","what":"what it is, 2 to 4 words","how":"one short sentence saying literally what happens in battle","form":"...","form_size":1.5,"contact_damage":0,"move_speed":1,"main_facing":"...","alt_facing":"...","is_person":false,"handheld":true,"grip":0.15,"element":"...","shape":"...","colors":["#rrggbb","#rrggbb"],"idle":"...","sound":"...","rarity":"...","abilities":[...],"flavor":"one witty sentence, at most 90 characters","art_alt":"","creativity":5}`;
+const makePrompt=(t,notes)=>PROMPT_A+'\n\nThe player described: "'+t.replace(/["\\]/g,"'")+'"\n\n'+(notes?'RESEARCH NOTES found on the web about what they described. Use them so the weapon is accurate: draw every listed part in its real colours, and turn the listed powers into abilities (one ability per major power where possible, up to 6):\n'+JSON.stringify({topic:notes.topic,appearance:notes.appearance,parts:notes.parts,powers:notes.powers,how_used:notes.how_used}).slice(0,3000)+'\n\n':'')+FIDELITY+CREATIVITY_RULE+'\n\n'+PROMPT_B;
 const FIDELITY=`FOLLOW THE DESCRIPTION EXACTLY. The player must get precisely what they wrote, behaving the way it would in real life:
 - Counts are literal: "one stream" means one ability making one stream (count 1); "three arrows" means count 3; "a single shot" means count 1.
 - Make only the attacks they describe. If they describe a behaviour ("spray water from a hose"), give just that, done well, and do not invent extra powers. Only if they just name a thing ("a katana", "a thunder hammer") may you add the moves that thing is known for.
@@ -398,10 +401,11 @@ Make it look REAL, not cartoon:
 4. Details: rivets, screws, seams, engravings, scratches, chipped and worn edges, small markings. No text or letters.
 5. Soft shadows where parts meet (dark shapes at low opacity), a few crisp highlights. Glow (a filter with feGaussianBlur) only for magic or energy.
 6. Only the outer silhouette gets a thin dark outline (#15161c, 1.5 to 2 wide, opacity 0.8). No thick cartoon outlines inside.
-Use path, rect, circle, ellipse, polygon, line, g, defs, linearGradient, radialGradient, stop, clipPath, mask, use, and filter with feGaussianBlur, feOffset, feMerge, feColorMatrix, feTurbulence, feComposite or feBlend. No text, image, script, style element or CSS classes. ${facing==='alt'?'Use 25 to 70 shapes and stay under 6000 characters.':'Use 40 to 110 shapes, compact path data (whole numbers, relative commands), and stay under 9000 characters so the painting is finished.'}`;
+Use path, rect, circle, ellipse, polygon, line, g, defs, linearGradient, radialGradient, stop, clipPath, mask, use, and filter with feGaussianBlur, feOffset, feMerge, feColorMatrix, feTurbulence, feComposite or feBlend. No text, image, script, style element or CSS classes. ${facing==='alt'?'Use 15 to 40 shapes and stay under 3200 characters.':'Use 30 to 70 shapes, compact path data (whole numbers, relative commands), and stay under 5500 characters so the painting is finished quickly.'}`;
 function fixSvg(s){s=String(s||'');const a=s.indexOf('<svg');if(a<0)return'';s=s.slice(a);const e=s.lastIndexOf('</svg>');if(e>=0)return s.slice(0,e+6);
   s=s.slice(0,s.lastIndexOf('>')+1);const st=[],re=/<(\/?)([a-zA-Z][\w:-]*)[^>]*?(\/?)>/g;let m;while(m=re.exec(s)){if(m[3])continue;if(m[1])st.pop();else st.push(m[2])}return s+st.reverse().map(n=>'</'+n+'>').join('')}
 async function paint(sm,brief,desc,facing,isBow,tier,onP){let best='';for(const tr of[tier,'default']){try{const r=await sm(ARTP(brief,desc,facing,isBow),{modelTier:tr,onText:o=>{if(onP&&o&&typeof o.text==='string')onP(o.text.length)}});const s=fixSvg(r&&r.text);if(s.length>200){const c=await svgToCanvas(s);if(c)return c}}catch(e){if(e&&e.code==='rate_limited')break}if(tr==='default')break}return null}
+const CREATIVITY_RULE=`"creativity": an honest whole number from 1 to 10 for how original and clever the player's description is, judged strictly: 1-3 a plain or very common weapon (a sword, a gun, a bomb), 4-6 a familiar thing with a twist, 7-8 an inventive combination with smart behaviour, 9-10 brilliant and unexpected. Length alone earns nothing.`;
 let sampP=null;
 function getSample(){if(!sampP)sampP=(window.claude&&window.claude.use)?window.claude.use('sample').catch(()=>null):Promise.resolve(null);return sampP}
 setTimeout(getSample,50);
@@ -438,6 +442,7 @@ function normW(v,fb){v=v&&typeof v==='object'?v:{};const cols=Array.isArray(v.co
   if(!abs.some(a=>a.spawn&&(a.spawn.damage>0||a.spawn.aura==='damage')||a.self!=='none')&&!w.contact)w.abilities=fb.abilities;
   const persistMain=abs.some(a=>a.spawn&&a.spawn.sprite==='main'&&PERSIST.includes(a.spawn.motion));if(w.form==='none'&&w.handheld&&!persistMain&&v.handheld!==false)w.form='hold';if(w.form==='hold'&&!persistMain)w.handheld=true;
   if(v.is_person===true){w.form='become';w.handheld=false;w.person=true;if(w.facing==='up')w.facing='right';if(w.formSize<1)w.formSize=1.3;const hasAlt=typeof v.art_alt==='string'&&v.art_alt.length>8;for(const a of w.abilities)if(a.spawn&&a.spawn.sprite==='main')a.spawn.sprite=hasAlt&&!['swing','stab','slam','stream','beam'].includes(a.spawn.motion)?'alt':'particle';if(!w.contact)w.contact=4}
+  w.creativity=clamp(Math.round(+v.creativity||0),0,10);w.tune={pow:5,spd:5,rch:5,siz:5,eff:5};
   w.scale=calcScale(w);return w}
 const EC={none:['#e5484d','#ffd23f'],fire:['#ff7a1a','#ffd23f'],ice:['#7fd3ff','#ffffff'],lightning:['#f7c800','#fff3a0'],poison:['#57c46f','#c8f5d2'],shadow:['#7b3fe4','#d8c8ff']};
 function tmpl(m){const A=(o,sp)=>Object.assign({name:'Attack',cooldown:1,trigger:'enemy_near',trigger_range:5,self:'none',max_alive:30},o,sp?{spawn:Object.assign({sprite:'main',count:1,origin:'player',direction:'at_target',motion:'straight',speed:6,duration:1.2,size:1,spin:0,pierce:0,damage:5,hit_rate:'once',knockback:3,trail:'particles',on_hit:'burst',on_end:'none',aura:'none'},sp)}:{});
@@ -537,12 +542,21 @@ const ARM=[
 ];
 function armoryFind(t){const s=' '+t.toLowerCase().replace(/[’'`]/g,'').replace(/[^a-z0-9ö ]+/g,' ')+' ';let best=null,bs=0;for(const a of ARM)for(const k of a.k){if(s.includes(' '+k+' ')||s.includes(' '+k+'s ')){const sc=k.length;if(sc>bs){bs=sc;best=a}}}return best}
 
+/* forge history: the same description forges instantly the second time */
+const FCK='wz_forge_v1';function fcLoad(){try{return JSON.parse(localStorage.getItem(FCK)||'[]')}catch(e){return[]}}
+function fcKey(s){return s.toLowerCase().replace(/\s+/g,' ').trim()}
+function fcSave(key,v,a,b){try{let L=fcLoad().filter(x=>x.k!==key);L.unshift({k:key,v,a,b:b||''});L=L.slice(0,8);let s=JSON.stringify(L);while(s.length>3500000&&L.length>1){L.pop();s=JSON.stringify(L)}localStorage.setItem(FCK,s)}catch(e){}}
+function fcGet(key){return fcLoad().find(x=>x.k===key)||null}
+function imgCanvas(u){return new Promise(res=>{if(!u||!/^data:image\/(png|webp);base64,/.test(u))return res(null);const im=new Image();im.onload=()=>{const c=mk(im.naturalWidth,im.naturalHeight);c.getContext('2d').drawImage(im,0,0);res(c)};im.onerror=()=>res(null);im.src=u})}
+let FPEND=null;
 const GATE=t=>`Does this weapon idea name or clearly refer to a specific existing thing whose real look or powers are worth looking up (from a game, film, comic, myth, history, a brand or a real model)? Plain everyday or generic ideas are no. Idea: "${t.replace(/["`$\\]/g,"'")}". Reply with only yes or no.`;
 let forgeId=0;
 async function forge(){
   const text=desc.value.trim().replace(/\s+/g,' ').slice(0,600);if(text.length<2){desc.placeholder='Type a weapon first, like a strawberry grenade';desc.focus();return}
   if(S.mode!=='ai'){armoryForge(text);return}
-  const id=++forgeId;$('paintl').classList.add('hide');$('busy').classList.remove('hide');$('forgeb').disabled=true;let bi=0;$('busyt').textContent=BUSY[0];const iv=setInterval(()=>{$('busyt').textContent=BUSY[++bi%BUSY.length]},1500);
+  const id=++forgeId;$('paintl').classList.add('hide');FPEND=null;
+  {const hit=fcGet(fcKey(text));if(hit&&hit.v){const fb0=guessText(text),w0=normW(hit.v,fb0),c1=await imgCanvas(hit.a),c2=await imgCanvas(hit.b);if(c1&&id===forgeId){w0.desc=text;w0.sources=[];w0.painting=false;raw=cropCanvas(c1);rawURL=raw.toDataURL('image/png');raw2=c2?cropCanvas(c2):null;raw2URL=raw2?raw2.toDataURL('image/png'):'';S.weapon=w0;buildSprites();save();SFX.forge();showCard('Forged instantly from your forge history.');return}}}
+  $('busy').classList.remove('hide');$('forgeb').disabled=true;let bi=0;$('busyt').textContent=BUSY[0];const iv=setInterval(()=>{$('busyt').textContent=BUSY[++bi%BUSY.length]},1500);
   const fb=guessText(text);let w=null,v=null,note='',srcs=[],painting=null;
   try{const sm=await Promise.race([getSample(),new Promise(r=>setTimeout(()=>r(null),8000))]);
     if(sm){let notes=null;
@@ -552,7 +566,7 @@ async function forge(){
       const ap=notes&&notes.appearance?' Reference: '+String(notes.appearance).slice(0,400)+(Array.isArray(notes.parts)?' Parts: '+notes.parts.slice(0,10).join('; ').slice(0,500):''):'';
       const P={n:0};painting=paint(sm,text+ap,text,null,false,'default',n=>{P.n=n});P.p=painting;
       $('busyt').textContent='Designing its moves';
-      v=await sm.json(makePrompt(text,notes),{modelTier:'default'});w=normW(v,fb);
+      v=await sm.json(makePrompt(text,notes),{modelTier:'default'});w=normW(v,fb);if(v)FPEND={id,key:fcKey(text),v};
       if(v){const needAlt=typeof v.art_alt==='string'&&v.art_alt.length>8&&w.abilities.some(a=>a.spawn&&a.spawn.sprite==='alt');painting={main:P,alt:needAlt?paint(sm,v.art_alt.slice(0,700),text,'alt',false,'default',null):null}}else painting=null}
   }catch(e){note=e&&e.code==='rate_limited'?'The AI forge is busy right now, so this is a stand-in weapon built from your words.':'The AI forge couldn’t make this one, so this is a stand-in weapon built from your words.';painting=null}
   if(id!==forgeId)return;
@@ -569,20 +583,21 @@ async function armoryForge(text){const id=++forgeId;$('paintl').classList.add('h
   if(id!==forgeId)return;if(!c){c=mk(256,256);const x=c.getContext('2d');x.fillStyle=w.colors[0];x.beginPath();x.arc(128,128,100,0,TAU);x.fill()}
   if(!a)w.facing=fb.facing;w.desc=text;w.sources=[];w.painting=false;raw=cropCanvas(c);rawURL=raw.toDataURL('image/png');raw2=c2?cropCanvas(c2):null;raw2URL=raw2?raw2.toDataURL('image/png'):'';
   S.weapon=w;buildSprites();save();SFX.forge();showCard(note)}
-function paintWatch(id,w,pt){const lab=$('paintl');lab.classList.remove('hide');const tk=setInterval(()=>{if(id!==forgeId){clearInterval(tk);return}const pc=Math.min(97,Math.round(pt.main.n/7000*100));lab.textContent='Painting the real picture · '+pc+'%';$('fightb').textContent='Painting · '+pc+'%'},300);
+function paintWatch(id,w,pt){const lab=$('paintl');lab.classList.remove('hide');const tk=setInterval(()=>{if(id!==forgeId){clearInterval(tk);return}const pc=Math.min(97,Math.round(pt.main.n/4500*100));lab.textContent='Painting the real picture · '+pc+'%';$('fightb').textContent='Painting · '+pc+'%'},300);
   Promise.all([pt.main.p,pt.alt]).then(async([c,c2])=>{clearInterval(tk);if(id!==forgeId||S.weapon!==w)return;lab.classList.add('hide');w.painting=false;setFight();
     if(!c){$('wnote').textContent='The AI couldn’t paint this one, so it kept a stand-in picture.';if(!c2)return}
     if(c){raw=cropCanvas(c);rawURL=raw.toDataURL('image/png')}if(c2){raw2=cropCanvas(c2);raw2URL=raw2.toDataURL('image/png')}
-    buildSprites();save();if(G&&$('abar'))buildAbar();if(!$('card').classList.contains('hide'))showCard($('wnote').textContent);SFX.forge()}).catch(()=>{clearInterval(tk);lab.classList.add('hide');w.painting=false;setFight()})}
+    buildSprites();save();if(FPEND&&FPEND.id===id&&c){fcSave(FPEND.key,FPEND.v,rawURL,c2?raw2URL:'');FPEND=null}if(G&&$('abar'))buildAbar();if(!$('card').classList.contains('hide'))showCard($('wnote').textContent);SFX.forge()}).catch(()=>{clearInterval(tk);lab.classList.add('hide');w.painting=false;setFight()})}
 $('forgeb').onclick=()=>{ac();forge()};
 $('usecur').onclick=()=>showCard('');
 $('redrawb').onclick=()=>{$('card').classList.add('hide');$('drawarea').classList.remove('hide');$('usecur').classList.toggle('hide',!S.weapon)};
 $('duelb').onclick=()=>{if(S.weapon&&S.weapon.painting)return;ac();duelModal()};
+$('wtune').addEventListener('click',e=>{const b=e.target.closest('.tb');if(!b)return;e.preventDefault();tuneStep(b.dataset.tk,+b.dataset.td)});
 $('fightb').onclick=()=>{if(S.weapon&&S.weapon.painting)return;if(D.swap){finishSwap();return}ac();show('game');startLevel(true)};
 
 let cardRaf=0;
 function setFight(){const b=$('fightb'),p=S.weapon&&S.weapon.painting;b.disabled=!!p;b.textContent=p?'Painting the picture…':D.swap?'Use in match':S.level>1?'Fight level '+S.level:'Fight!'}
-function showCard(note){const w=S.weapon;if(!w||!stk)return;setFight();$('drawarea').classList.add('hide');$('card').classList.remove('hide');
+function showCard(note){const w=S.weapon;if(!w||!stk)return;setFight();tunePanel();$('drawarea').classList.add('hide');$('card').classList.remove('hide');
   const R=RAR[w.rarity],wc=$('wc');wc.style.setProperty('--rc',R.c);wc.classList.toggle('foil',w.rarity==='epic'||w.rarity==='legendary');wc.classList.toggle('leg',w.rarity==='legendary');wc.style.animation='none';void wc.offsetWidth;wc.style.animation='';
   $('wrar').textContent=R.n;$('wname').textContent=w.name;$('wwhat').textContent=w.desc?'“'+w.desc+'”':'';
   const ec=ELC[w.element],ch=[`<span class="chip"><i style="--c:${ec}"></i>${ELN[w.element]}</span>`];
@@ -861,7 +876,7 @@ function pancake(e){const C=ET[e.type].c,c=dctx;c.save();c.translate(e.x,e.y);c.
 /* ---------- weapon program engine ---------- */
 function ws(){return{size:40*S.up.size,dmg:30}}
 const rmul=()=>(RAR[S.weapon.rarity]||RAR.rare).m;
-function abSt(ab){const sp=ab.spawn||{},u=S.up;return{dmg:(4+(sp.damage??5)*3.2)*S.weapon.scale*u.dmg*rmul(),size:clamp((20+(sp.size??1)*22)*u.size,8,320),spd:80+(sp.speed??5)*45,rng:(60+ab.range*40)*u.rng,dur:(sp.dur??1)*(PROJ.includes(sp.motion)||sp.motion==='roll'?u.rng:1),cd:Math.max(.12,ab.cooldown*u.cd)}}
+function abSt(ab){const sp=ab.spawn||{},u=S.up,tm=tuneMul();return{dmg:(4+(sp.damage??5)*3.2)*S.weapon.scale*u.dmg*rmul()*tm.d,size:clamp((20+(sp.size??1)*22)*u.size*tm.s,8,320),spd:80+(sp.speed??5)*45,rng:(60+ab.range*40)*u.rng*tm.r,dur:(sp.dur??1)*(PROJ.includes(sp.motion)||sp.motion==='roll'?u.rng:1),cd:Math.max(.12,ab.cooldown*u.cd*tm.c)}}
 const contactDmg=()=>(8+S.weapon.contact*4)*S.weapon.scale*S.up.dmg*rmul(),formPx=()=>clamp((40+S.weapon.formSize*30)*S.up.size,40,260);
 const eio=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
 const ACTS={
@@ -1510,7 +1525,7 @@ function keepWeapon(){D.nr&&D.nr.presence({nr:rKey()}).catch(()=>{});modal(`<h2>
 
 /* 1v1 skill layer: energy, momentum, backstabs, perfect dodges, power-ups and a rating */
 const ENMAX=100,ENREG=22;
-function abCost(ab){if(ab.control==='auto')return 0;const cd=abSt(ab).cd;return clamp((6+cd*6)*Math.min(1,cd/.5)+(ab.hex?25:0),2,40)}
+function abCost(ab){if(ab.control==='auto')return 0;const cd=abSt(ab).cd;return clamp(((6+cd*6)*Math.min(1,cd/.5)+(ab.hex?25:0))*tuneMul().e,2,40)}
 function spendEnergy(ab){if(!G||!G.duel)return true;const c=abCost(ab);if((G.nrg??ENMAX)<c){if(G.t-(G.lowT||-9)>.8){G.lowT=G.t;G.tx.push({x:G.p.x,y:G.p.y-46,t:'NO ENERGY',c:'#ffb03a',life:.6,max:.6})}return false}G.nrg=(G.nrg??ENMAX)-c;return true}
 function skillMul(e){let m=1;const p=G.p,rv=e.rv;if(rv){const toMe=Math.atan2(p.y-e.y,p.x-e.x),off=Math.abs(angDiff(toMe,rv.face));if(off>2.1){m*=1.3;if(!e.bsT||G.t-e.bsT>.5){e.bsT=G.t;G.tx.push({x:e.x,y:e.y-54,t:'BACKSTAB',c:'#ff9a3a',life:.7,max:.7})}}}
   m*=1+Math.min(10,G.mom||0)*.03;if(G.ctrT>0)m*=1.4;if(G.rageT>0)m*=1.35;return m}
@@ -1533,6 +1548,17 @@ const RANKS=[[0,'Bronze','#c98a4a'],[1050,'Silver','#c0c8d4'],[1150,'Gold','#ffd
 function rankOf(r){let k=RANKS[0];for(const x of RANKS)if(r>=x[0])k=x;return k}
 function myRating(){return Math.round(S.rating||1000)}
 function rateMatch(win){const me=myRating(),op=D.opp&&typeof D.opp.rt==='number'?D.opp.rt:1000,ex=1/(1+Math.pow(10,(op-me)/400)),d=Math.round(32*((win?1:0)-ex));S.rating=me+d;S.dw=(S.dw||0)+(win?1:0);S.dl=(S.dl||0)+(win?0:1);save();D.nr&&D.nr.presence({rt:myRating()}).catch(()=>{});return d}
+
+/* the workshop: spend tuning points to shape your weapon; creative descriptions earn extra points */
+const TUNE=[['pow','Power','Damage per hit'],['spd','Speed','How fast it recharges'],['rch','Reach','Range'],['siz','Size','How big attacks are'],['eff','Efficiency','Energy cost in 1v1']];
+function tuneOf(w){w=w||S.weapon;if(!w)return null;if(!w.tune||typeof w.tune!=='object')w.tune={pow:5,spd:5,rch:5,siz:5,eff:5};for(const[k]of TUNE)w.tune[k]=clamp(Math.round(+w.tune[k]||0),0,10);return w.tune}
+function tuneBonus(w){return Math.floor(clamp(+(w||S.weapon).creativity||0,0,10)/3)}
+function tuneBudget(w){return 25+tuneBonus(w)}
+function tuneUsed(w){const t=tuneOf(w);return TUNE.reduce((a,[k])=>a+t[k],0)}
+function tuneMul(){const t=tuneOf();if(!t)return{d:1,c:1,r:1,s:1,e:1};return{d:.7+.06*t.pow,c:1.3-.06*t.spd,r:.75+.05*t.rch,s:.7+.06*t.siz,e:1.4-.08*t.eff}}
+function tunePanel(){const w=S.weapon,el=$('wtune');if(!el||!w)return;const t=tuneOf(w),left=tuneBudget(w)-tuneUsed(w),cr=clamp(+w.creativity||0,0,10);
+  el.innerHTML=`<div class="twh"><b>Workshop</b><span>${left} point${left===1?'':'s'} left</span></div>${cr?`<p class="tcr">Creativity ${cr}/10 from the forge: <b>+${tuneBonus(w)} bonus point${tuneBonus(w)===1?'':'s'}</b></p>`:'<p class="tcr">Describe your own inventive weapon in the AI forge to earn bonus points.</p>'}`+TUNE.map(([k,n,d])=>`<div class="trow"><div><b>${n}</b><span>${d}</span></div><button class="tb" data-tk="${k}" data-td="-1" aria-label="Less ${n}" ${t[k]<=0?'disabled':''}>−</button><i class="tpips">${'<u class="on"></u>'.repeat(t[k])}${'<u></u>'.repeat(10-t[k])}</i><button class="tb" data-tk="${k}" data-td="1" aria-label="More ${n}" ${t[k]>=10||left<=0?'disabled':''}>+</button></div>`).join('')}
+function tuneStep(k,d){const w=S.weapon,t=tuneOf(w);if(!t||!(k in t))return;if(d>0&&(t[k]>=10||tuneUsed(w)>=tuneBudget(w)))return;if(d<0&&t[k]<=0)return;t[k]+=d;ABC=null;save();tunePanel()}
 
 /* ---------- render ---------- */
 function glowAt(x,y,r,c,a){g.globalAlpha=a;g.drawImage(glowTex(c),x-r,y-r,r*2,r*2);g.globalAlpha=1}
