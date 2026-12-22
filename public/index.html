@@ -252,9 +252,9 @@ function joinRoom(name){return new Promise((res,rej)=>{let ws=null,me=null,mine=
   setInterval(()=>{if(!dead&&ws&&ws.readyState===1&&Object.keys(mine).length)ws.send(JSON.stringify({t:'p',s:{hb:Date.now()%100000}}))},15000);
   connect()})}
 const room={join:joinRoom,presence:async()=>{},onPeers:()=>()=>{},peers:()=>[],connected:()=>true,onConnection:()=>()=>{}};
-async function ask(prompt){for(let i=0;i<2;i++){let r;try{r=await fetch('/api/claude',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:typeof prompt==='string'?prompt:JSON.stringify(prompt)})})}catch(e){if(i)throw{code:'rate_limited'};await new Promise(z=>setTimeout(z,1500));continue}if(r.ok){const j=await r.json();if(j.text)return j.text}let ej={};try{ej=await r.clone().json()}catch(e){}if(window.__dbg)console.log('forge error',r.status,ej);if(r.status===429||ej.error==='free_limit')throw{code:'free_limit'};if(ej.error==='bad_key'||ej.error==='no_credit')throw{code:ej.error};if(r.status===502&&!i){await new Promise(z=>setTimeout(z,1500));continue}if(r.status===502)throw{code:'rate_limited'};throw{code:'upstream_error'}}throw{code:'rate_limited'}}
-const sample=Object.assign(async(input,o)=>{const text=await ask(input);if(o&&o.onText)try{o.onText({text,delta:text})}catch(e){}return{text,truncated:false}},{
-  json:async(input)=>{const t=await ask(input+'\n\nReply with only the JSON.');const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw{code:'upstream_error'};return JSON.parse(t.slice(a,b+1))},
+async function ask(prompt,tier){for(let i=0;i<2;i++){let r;try{r=await fetch('/api/claude',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:typeof prompt==='string'?prompt:JSON.stringify(prompt),tier:tier||'default'})})}catch(e){if(i)throw{code:'rate_limited'};await new Promise(z=>setTimeout(z,1500));continue}if(r.ok){const j=await r.json();if(j.text)return j.text}let ej={};try{ej=await r.clone().json()}catch(e){}if(window.__dbg)console.log('forge error',r.status,ej);if(r.status===429||ej.error==='free_limit')throw{code:'free_limit'};if(ej.error==='bad_key'||ej.error==='no_credit')throw{code:ej.error};if(r.status===502&&!i){await new Promise(z=>setTimeout(z,1500));continue}if(r.status===502)throw{code:'rate_limited'};throw{code:'upstream_error'}}throw{code:'rate_limited'}}
+const sample=Object.assign(async(input,o)=>{const text=await ask(input,o&&o.modelTier);if(o&&o.onText)try{o.onText({text,delta:text})}catch(e){}return{text,truncated:false}},{
+  json:async(input,o)=>{const t=await ask(input+'\n\nReply with only the JSON.',o&&o.modelTier);const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw{code:'upstream_error'};return JSON.parse(t.slice(a,b+1))},
   limits:async()=>({images:false,webSearch:false})});
 window.claude={use:async n=>{if(n==='room')return room;if(n==='sample'){const s=await status();window.__noAI=!s.ai;return s.ai?sample:null}return null}};
 status().then(s=>{window.__noAI=!s.ai;if(typeof window.__modeUI==='function')window.__modeUI()})})();
@@ -572,10 +572,10 @@ async function forge(){
         if(lim&&lim.webSearch){let need=true;try{const a=await Promise.race([sm(GATE(text),{modelTier:'quick'}),new Promise(r=>setTimeout(()=>r(null),6000))]);if(a&&typeof a.text==='string')need=/yes/i.test(a.text)}catch(e){}
           if(need){$('busyt').textContent='Researching it on the web';try{const r=await sm.json(RPROMPT(text),{webSearch:true,modelTier:'default'});if(r&&typeof r==='object'&&r.topic){notes=r;srcs=(Array.isArray(r.sources)?r.sources:[]).filter(s=>s&&typeof s.url==='string'&&/^https:\/\//.test(s.url)).slice(0,4).map(s=>({title:String(s.title||s.url).slice(0,90),url:s.url}))}}catch(e){}}}}
       const ap=notes&&notes.appearance?' Reference: '+String(notes.appearance).slice(0,400)+(Array.isArray(notes.parts)?' Parts: '+notes.parts.slice(0,10).join('; ').slice(0,500):''):'';
-      const P={n:0};painting=paint(sm,text+ap,text,null,false,'default',n=>{P.n=n});P.p=painting;
+      const P={n:0};painting=paint(sm,text+ap,text,null,false,'quick',n=>{P.n=n});P.p=painting;
       $('busyt').textContent='Designing its moves';
       v=await sm.json(makePrompt(text,notes),{modelTier:'default'});w=normW(v,fb);if(v)FPEND={id,key:fcKey(text),v};
-      if(v){const needAlt=typeof v.art_alt==='string'&&v.art_alt.length>8&&w.abilities.some(a=>a.spawn&&a.spawn.sprite==='alt');painting={main:P,alt:needAlt?paint(sm,v.art_alt.slice(0,700),text,'alt',false,'default',null):null}}else painting=null}
+      if(v){const needAlt=typeof v.art_alt==='string'&&v.art_alt.length>8&&w.abilities.some(a=>a.spawn&&a.spawn.sprite==='alt');painting={main:P,alt:needAlt?paint(sm,v.art_alt.slice(0,700),text,'alt',false,'quick',null):null}}else painting=null}
   }catch(e){note=e&&e.code==='bad_key'?'Your Anthropic key was rejected. In Cloudflare, re-add ANTHROPIC_API_KEY with the full key (starts with sk-ant-, no spaces). This is a stand-in for now.':e&&e.code==='no_credit'?'Your Anthropic account has no credit yet. Add credit under Billing at platform.claude.com, then forge again. This is a stand-in for now.':note=e&&e.code==='free_limit'?'Today’s free AI forging is used up, so this is a stand-in. Use the free armory, or add an Anthropic key in Cloudflare for unlimited forging.':e&&e.code==='rate_limited'?'The AI forge is busy right now, so this is a stand-in weapon built from your words. Try again in a moment.':'The AI forge couldn’t make this one, so this is a stand-in weapon built from your words.';painting=null}
   if(id!==forgeId)return;
   if(!w){w=fb;if(!note)note='The AI forge isn’t available here, so this is a stand-in weapon built from your words.'}
@@ -1263,7 +1263,9 @@ $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-act]');i
   else if(a==='resume'){hideModal();G.paused=false;last=0}
   else if(a==='dhost')duelStart('host');
   else if(a==='djoin'){const c=$('dcode');duelStart('guest',c?c.value:'')}
-  else if(a==='dleave'){hideModal();duelLeave(false)}
+  else if(a==='dleave'){hideModal();try{localStorage.removeItem('wz_match')}catch(e){}awayHide();duelLeave(false)}
+  else if(a==='rsyes')resumeMatch();
+  else if(a==='rsno'){try{localStorage.removeItem('wz_match')}catch(e){}hideModal()}
   else if(a==='drematch')duelRematch();
   else if(a==='ddef')defToggle(b.dataset.v);
   else if(a==='dgrp'){D.grp=b.dataset.v;D.q='';D.lsTop=0;defModal()}
@@ -1275,7 +1277,7 @@ $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-act]');i
 
 /* ---------- 1v1 online duel ---------- */
 let ROOMP=null;function getRoom(){if(!ROOMP)ROOMP=(async()=>{try{return window.claude&&window.claude.use?await window.claude.use('room'):null}catch(e){return null}})();return ROOMP}
-const WZVER='12-22k';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
+const WZVER='12-22m';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
 const DHP=1000,BLUE='#3aa0ff',RED='#ff4a4a';
 const D={nr:null,code:'',role:'',opp:null,unsub:null,lastGo:0,st:'idle',sendT:0,atkN:0,rematch:false,round:0,match:0,myW:0,opW:0,lastOppAtk:0,fx:[],saveHp:0,saveMax:0,result:'',img:null,imgH:'',ici:0,icT:0,rimg:{},rso:null,rURL:'',rH:'',koSent:0,buf:[],imm:[],def:[],ready:false,psig:'',swap:false};
 /* coordinates are sent in the host's frame; the guest sees the arena turned round so each player starts at the bottom */
@@ -1283,9 +1285,9 @@ const flipX=v=>D.role==='guest'?1-v:v,flipA=a=>D.role==='guest'?a+Math.PI:a;
 function duelInfo(){const w=S.weapon;return{wd:wDesc(w).slice(0,240),wn:String(w.name).slice(0,40),wc:[w.colors[0],w.colors[1]],fm:w.form,fc:SPR.main?SPR.main.facing:'up',fs:+(w.formSize||1).toFixed(2)}}
 function prepImg(){try{const src=raw||stk;if(!src){D.img=null;return}const s=Math.min(1,84/Math.max(src.width,src.height)),c=mk(Math.max(1,Math.round(src.width*s)),Math.max(1,Math.round(src.height*s)));const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,0,0,c.width,c.height);let u=c.toDataURL('image/webp',.82);if(!u.startsWith('data:image/webp'))u=c.toDataURL('image/png');let h=0;for(let i=0;i<u.length;i+=7)h=(h*31+u.charCodeAt(i))|0;D.img=u;D.imgH=(h>>>0).toString(36)+u.length.toString(36)}catch(e){D.img=null}}
 function duelModal(){modal(`<h2>1v1 online</h2><p class="sub">Best of 3 rounds, one on one, in the arena. Fight a friend with your <b>${esc(S.weapon.name)}</b>. ${window.__standalone?'You both need this game open at the same time.':'You both need this game open while signed in to Claude, and your friend must be invited to it.'}</p><div class="row"><button class="btn pri" data-act="dhost">Create a match</button></div><p class="sub" style="margin-top:14px">Or join with your friend’s code</p><div class="row"><input id="dcode" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="CODE" style="width:130px;min-height:50px;text-align:center;font:700 22px 'Chakra Petch',sans-serif;letter-spacing:.2em;text-transform:uppercase;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:#11141a;color:#fff"><button class="btn" data-act="djoin">Join</button></div><p class="tiny" id="dmsg"></p><div class="row" style="margin-top:8px"><button class="lnk" data-act="dleave">Cancel</button></div>`)}
-async function duelStart(role,code){const msg=t=>{const m=$('dmsg');if(m)m.textContent=t};msg('Connecting…');const room=await Promise.race([getRoom(),new Promise(r=>setTimeout(()=>r(null),12000))]);
+async function duelStart(role,code,keep){const msg=t=>{const m=$('dmsg');if(m)m.textContent=t};msg('Connecting…');const room=await Promise.race([getRoom(),new Promise(r=>setTimeout(()=>r(null),12000))]);
   if(!room){msg(window.__standalone?'Couldn’t reach the match server. Check your connection and try again.':'Online play isn’t available here. Open the game on claude.ai while signed in, and make sure your friend is invited to it.');return}
-  code=(code||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(role==='host'){const A='abcdefghjkmnpqrstuvwxyz23456789';code='';for(let i=0;i<4;i++)code+=A[Math.random()*A.length|0]}
+  code=(code||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(role==='host'&&!keep){const A='abcdefghjkmnpqrstuvwxyz23456789';code='';for(let i=0;i<4;i++)code+=A[Math.random()*A.length|0]}
   if(code.length!==4){msg('Type the 4-character code your friend sees.');return}
   await duelLeave(true);let nr;try{nr=await room.join('wz-'+code)}catch(e){msg(e&&e.code==='not_permitted'?'Your account can’t use online matches here.':'Couldn’t connect. Try again in a moment.');return}
   prepImg();Object.assign(D,{nr,code,role,opp:null,st:'lobby',rematch:false,round:0,match:0,myW:0,opW:0,lastGo:0,result:'',atkN:0,rimg:{},rso:null,rURL:'',rH:'',ici:0,koSent:0,lastAtk:null});
@@ -1297,10 +1299,15 @@ function recvImg(pr){const c=pr.ic;if(!c||typeof c.h!=='string'||typeof c.d!=='s
   const u=b.p.join('');if(!/^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(u))return;D.rH=c.h;D.rimg={};const im=new Image();im.onload=()=>{try{const cv=mk(im.naturalWidth||im.width,im.naturalHeight||im.height);cv.getContext('2d').drawImage(im,0,0);const fc=D.opp&&['up','right','round'].includes(D.opp.fc)?D.opp.fc:'up';D.rso=mkSO(cv,fc);D.rURL=u;const v=$('vsr');if(v)v.src=u}catch(e){}};im.src=u;D.nr&&D.nr.presence({ia:c.h}).catch(()=>{})}
 function lobbyModal(){if(D.st!=='lobby')return;modal(`<h2>${D.role==='host'?'Match code':'Joining match'}</h2>${D.role==='host'?`<div style="font:700 48px 'Chakra Petch',sans-serif;letter-spacing:.25em;margin:6px 0 4px">${esc(D.code.toUpperCase())}</div><p class="sub">Send your friend the invite link, or this code to type in.</p><div class="row"><button class="btn pri" id="dcopy" data-act="dcopy">Copy invite link</button></div><p class="tiny hide" id="dlink" style="user-select:all;word-break:break-all">${esc(inviteURL(D.code))}</p>`:`<p class="sub">Code ${esc(D.code.toUpperCase())}</p>`}<p class="sub">${D.opp?'Opponent found! Getting the arena ready…':'Waiting for your opponent…'}</p><div class="row"><button class="btn" data-act="dleave">Leave</button></div>`)}
 function oppOf(peers){return peers.find(p=>!p.sameTab&&p.kind==='viewer'&&p.presence&&p.presence.v===2&&p.presence.role!==D.role)||null}
+function awayShow(ms){awayHide();let el=$('awayban');if(!el){el=document.createElement('div');el.id='awayban';el.style.cssText='position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 120px);transform:translateX(-50%);z-index:9999;background:rgba(15,17,24,.92);color:#fff;border:1px solid rgba(255,176,58,.6);border-radius:12px;padding:10px 14px;font:600 14px system-ui;text-align:center;max-width:86vw;box-shadow:0 6px 24px rgba(0,0,0,.5);pointer-events:none';document.body.appendChild(el)}
+  const end=Date.now()+ms,tick=()=>{const s=Math.max(0,Math.ceil((end-Date.now())/1000));el.textContent='Your rival stepped away. Waiting for them to come back… '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};tick();el.style.display='block';D.awayI=setInterval(tick,1000)}
+function awayHide(){clearInterval(D.awayI);D.awayI=0;const el=$('awayban');if(el)el.style.display='none'}
 function duelPeers(ch){const o=oppOf(ch.peers);
-  if(!o){if(D.opp&&!D.goneT){D.goneT=setTimeout(()=>{D.goneT=0;if(oppOf(D.nr?D.nr.peers():[]))return;D.opp=null;if(D.st==='fight'||D.st==='count'||D.st==='rdone'||D.st==='pick')duelEnd('left');else if(D.st==='over'){const w=$('dwait2');if(w)w.textContent='Your opponent left.'}else lobbyModal()},12000)}return}
-  if(D.goneT){clearTimeout(D.goneT);D.goneT=0}
+  if(!o){if(D.opp&&!D.goneT){const gm=D.st==='fight'?45000:600000;awayShow(gm);D.goneT=setTimeout(()=>{D.goneT=0;awayHide();if(oppOf(D.nr?D.nr.peers():[]))return;D.opp=null;if(D.st==='fight'||D.st==='count'||D.st==='rdone'||D.st==='pick')duelEnd('left');else if(D.st==='over'){const w=$('dwait2');if(w)w.textContent='Your opponent left.'}else lobbyModal()},gm)}return}
+  if(D.goneT){clearTimeout(D.goneT);D.goneT=0;awayHide()}
   const pr=o.presence,first=!D.opp;D.opp=pr;recvImg(pr);if(pr.hex&&typeof pr.hex.n==='number'&&pr.hex.n!==D.lastHex){D.lastHex=pr.hex.n;if(D.st==='fight')hexMe(String(pr.hex.k),clamp(+pr.hex.d||3,1,8))}if(typeof pr.x==='number'&&typeof pr.y==='number'){const L=D.buf[D.buf.length-1];if(!L||L.x!==pr.x||L.y!==pr.y){D.buf.push({t:performance.now(),x:pr.x,y:pr.y});if(D.buf.length>16)D.buf.shift()}}
+  if(pr.res&&pr.res!==D.lastRes){D.lastRes=pr.res;if(D.st!=='lobby'&&D.st!=='idle'&&D.st!=='over'){D.resume=true;awayHide();if(G&&(D.st==='fight'||D.st==='count'))G.over=true;hideModal();show('forge');startPick();if(G)G.bn={t:'RIVAL IS BACK',life:1.4}}}
+  if(first&&D.resume)D.lastGo=pr.go||0;
   if(first&&D.st==='lobby')startPick();
   if(D.role==='host'&&pr.wn&&D.muKey!==muKeyNow()&&D.st!=='idle')hostMatchup();muShow();
   if(D.st==='pick'){const sig=JSON.stringify([pr.cats,pr.rdy,pr.wn,pr.ac,pr.mu]);if(sig!==D.psig){D.psig=sig;const ls=document.querySelector('.dls');D.lsTop=ls?ls.scrollTop:0;defModal()}immCheck()}
@@ -1310,7 +1317,7 @@ function duelPeers(ch){const o=oppOf(ch.peers);
   if(D.role==='host'&&D.st==='rdone'&&!D.lostLast&&pr.nr===rKey())hostGo(false);
   if(D.role==='guest'&&pr.tko&&pr.tko.k===rKey()&&(D.st==='fight'||D.st==='count')){G&&(G.bn={t:'TIME!',life:1.4});roundOver(pr.tko.w==='guest')}
   if(D.st==='over'){const w=$('dwait2');if(w&&pr.rm===D.match&&!D.rematch)w.textContent='Your opponent wants a rematch!'}}
-function hostGo(newMatch){if(newMatch){D.match++;D.round=1;D.myW=0;D.opW=0}else D.round++;D.lastGo=Date.now();D.nr.presence({go:D.lastGo,round:D.round,match:D.match,rm:null}).catch(()=>{});beginDuel()}
+function hostGo(newMatch){if(D.resume){D.resume=false;newMatch=false}if(newMatch){D.match++;D.round=1;D.myW=0;D.opW=0}else D.round++;D.lastGo=Date.now();D.nr.presence({go:D.lastGo,round:D.round,match:D.match,rm:null}).catch(()=>{});beginDuel()}
 function beginDuel(){if(D.swap){D.swap=false;clearTimeout(D.swapT);const sb=$('swapban');if(sb)sb.classList.add('hide');$('duelb').classList.remove('hide')}hideModal();D.st='count';D.rematch=false;D.result='';D.fx=[];D.buf=[];if(!D.saveHp){D.saveHp=S.hp;D.saveMax=S.maxhp}S.maxhp=DHP;D.nr.presence({rm:null,st:'fight',hp:myMax(),mh:myMax(),ko:null,nr:null}).catch(()=>{});
   show('game');$('game').classList.add('duelmode');G=null;startLevel(false);G.duel=true;G.wx=[];G.cl=[];buildBg();G.am=[];
   G.waves=[{}];G.q=[];G.bn=null;G.tut=0;const first=D.round===1;G.cnt=first?5.2:3.4;G.cnt0=G.cnt;G.dHeal=0;G.dBonus=0;G.dealtX=0;G.swUsed=0;G.mkUsed=0;G.anUsed=0;G.defStarted=0;MDMc.k='';S.hp=myMax();S.maxhp=myMax();G.lastHp=S.hp;G.trail=S.hp;G.rtrail=oppMax();G.koT=0;
@@ -1396,11 +1403,11 @@ function roundOver(win){if(D.st!=='fight'&&D.st!=='count')return;D.st='rdone';if
   const done=D.myW>=2||D.opW>=2;if(win){SFX.win();confetti()}else SFX.lose();setTimeout(()=>{if(G)G.over=true},500);
   if(done){setTimeout(()=>matchOver(D.myW>D.opW),2000);return}
   D.lostLast=!win;const mt=muText();setTimeout(()=>{if(D.st!=='rdone')return;modal(`<h2>${win?'Round won!':'Round lost'}</h2><div class="dsc"><span class="b">You</span><b>${D.myW} – ${D.opW}</b><span class="r">Rival</span></div>${win?'<p class="sub">The winner keeps their weapon. Your rival can switch to a new one before the next round…</p><div class="row"><button class="btn" data-act="dleave">Leave match</button></div>':'<p class="sub">You lost this round, so you may switch weapons. Your rival must keep theirs.</p>'+(mt?'<p class="mu '+(myMu().me<myMu().them?'bad':'good')+'">'+esc(mt)+'</p><p class="tiny">Think about what would beat their weapon.</p>':'')+'<div class="row"><button class="btn" data-act="dswap">Change weapon</button><button class="btn pri" data-act="dkeep">Keep weapon</button></div><p class="tiny"><button class="lnk" data-act="dleave">Leave match</button></p>'}`)},1800);
-  if(D.role==='host')setTimeout(()=>{if(D.st==='rdone'&&D.opp&&!D.swap)hostGo(false)},100000)}
+  if(D.role==='host'){const k=rKey(),tryGo=()=>{if(D.st!=='rdone'||rKey()!==k||D.swap)return;if(D.opp&&D.nr&&oppOf(D.nr.peers()))hostGo(false);else setTimeout(tryGo,5000)};setTimeout(tryGo,100000)}}
 function matchOver(win){D.st='over';D.result=win?'win':'lose';const rd=rateMatch(win),rk=rankOf(myRating());modal(`<h2 class="${win?'winh':''}">${win?'VICTORY':'DEFEAT'}</h2><div class="dsc"><span class="b">You</span><b>${D.myW} – ${D.opW}</b><span class="r">Rival</span></div><p class="sub">${win?'Your '+esc(S.weapon.name)+' took the best of 3.':'Their '+esc(String((D.opp&&D.opp.wn)||'weapon'))+' took the best of 3.'}</p><p class="sub" style="font-size:17px"><b style="color:${rk[2]}">${rk[1]} ${myRating()}</b> (${rd>=0?'+':''}${rd}) · ${S.dw||0} wins, ${S.dl||0} losses</p>${statsHTML()}<p class="sub" id="dwait2"></p><div class="row"><button class="btn" data-act="dleave">Leave</button><button class="btn pri" data-act="drematch">Rematch</button></div>`)}
 function duelRematch(){if(!D.nr)return;D.rematch=true;D.nr.presence({rm:D.match}).catch(()=>{});const w=$('dwait2');if(w)w.textContent='Waiting for your opponent…';if(D.opp&&D.opp.rm===D.match)startPick()}
 async function duelLeave(silent){{const b=$('dashb');if(b)b.classList.add('hide')}try{gc.style.transform=''}catch(e){}const nr=D.nr;if(D.icT){clearInterval(D.icT);D.icT=0}if(D.unsub){try{D.unsub()}catch(e){}D.unsub=null}D.nr=null;D.opp=null;D.st='idle';$('game').classList.remove('duelmode');const v=$('vs');if(v)v.classList.add('hide');if(nr){try{await nr.leave()}catch(e){}}if(D.saveHp){S.hp=D.saveHp;S.maxhp=D.saveMax||S.maxhp;D.saveHp=0}if(!silent){if(G)G.duel=false;toForge(false)}}
-function duelEnd(why){if(G)G.over=true;modal(`<h2>Match over</h2><p class="sub">${why==='left'?'Your opponent left the match.':'The connection was lost.'}</p><div class="row"><button class="btn pri" data-act="dleave">Back to the forge</button></div>`)}
+function duelEnd(why){awayHide();try{localStorage.removeItem('wz_match')}catch(e){}if(G)G.over=true;modal(`<h2>Match over</h2><p class="sub">${why==='left'?'Your opponent left the match.':'The connection was lost.'}</p><div class="row"><button class="btn pri" data-act="dleave">Back to the forge</button></div>`)}
 
 /* 1v1 immunities: each player picks two broad categories that can't hurt them */
 const IMM=[['guns','Guns & bullets'],['blades','Blades & sharp'],['blunt','Blunt & punches'],['explosive','Explosions'],['fire','Fire & heat'],['icewater','Ice & water'],['energy','Lightning & lasers'],['poison','Poison & gas'],['vehicle','Vehicles'],['creature','Creatures & summons'],['magic','Magic & spells'],['thrown','Arrows & thrown']];
@@ -1430,7 +1437,7 @@ function immModal(){if(D.st!=='pick')return;const o=D.opp||{},rc=Array.isArray(o
 function immToggle(k){if(D.ready||!IMMN[k])return;const i=D.imm.indexOf(k);if(i>=0)D.imm.splice(i,1);else{if(D.imm.length>=2)D.imm.shift();D.imm.push(k)}immModal()}
 function immAll(){const ac=D.opp&&Array.isArray(D.opp.ac)?D.opp.ac.filter(Array.isArray):[];return ac.length>0&&ac.every(c=>c.some(x=>D.imm.includes(x)))}
 function immReady(){if(D.imm.length!==2||immAll())return;D.ready=true;D.nr.presence({imm:D.imm.slice(),rdy:D.match+1}).catch(()=>{});immModal();immCheck()}
-function immCheck(){if(D.role==='host'&&D.st==='pick'&&D.ready&&D.opp&&D.opp.rdy===D.match+1)hostGo(true)}
+function immCheck(){if(D.resume&&D.role==='host'&&D.st==='pick'&&D.ready&&D.opp&&D.opp.rdy===D.match+1){hostGo(false);return}if(D.role==='host'&&D.st==='pick'&&D.ready&&D.opp&&D.opp.rdy===D.match+1)hostGo(true)}
 function startPickOld(){D.st='pick';D.imm=[];D.ready=false;D.nr.presence({imm:null,rdy:null,cats:wCats(S.weapon),ac:S.weapon.abilities.map(ab=>abCats(S.weapon,ab))}).catch(()=>{});immModal()}
 
 /* hexes: effects an ability can put on the rival's own screen and controls in a 1v1 */
@@ -1585,7 +1592,7 @@ Reply with only JSON: {"a":1.0,"b":1.0,"why":"one short plain sentence naming th
 function wDesc(w){return(String(w.name||'')+': '+String(w.desc||w.what||'')+'. '+(w.abilities||[]).map(a=>a.name).join(', ')).slice(0,260)}
 async function hostMatchup(){if(D.role!=='host'||!D.nr||!D.opp||!D.opp.wn||!Array.isArray(D.opp.cats))return;const key=muKeyNow();if(D.muKey===key)return;D.muKey=key;
   const mc=wCats(S.weapon),oc=Array.isArray(D.opp.cats)?D.opp.cats:[];let a=heurMul(mc,oc),wa=HWHY,b=heurMul(oc,mc),wb=HWHY,why=Math.abs(a-1)>=Math.abs(b-1)?wa:wb;
-  try{const sm=await Promise.race([getSample(),new Promise(r=>setTimeout(()=>r(null),2500))]);if(sm){const r=await Promise.race([sm.json(MUP(wDesc(S.weapon),String(D.opp.wd||D.opp.wn)),{modelTier:'default'}),new Promise(r=>setTimeout(()=>r(null),9000))]);if(r&&typeof r==='object'){a=clamp(+r.a||1,.8,1.25);b=clamp(+r.b||1,.8,1.25);why=String(r.why||'').slice(0,90)}}}catch(e){}
+  try{const sm=await Promise.race([getSample(),new Promise(r=>setTimeout(()=>r(null),2500))]);if(sm){const r=await Promise.race([sm.json(MUP(wDesc(S.weapon),String(D.opp.wd||D.opp.wn)),{modelTier:'quick'}),new Promise(r=>setTimeout(()=>r(null),9000))]);if(r&&typeof r==='object'){a=clamp(+r.a||1,.8,1.25);b=clamp(+r.b||1,.8,1.25);why=String(r.why||'').slice(0,90)}}}catch(e){}
   if(D.muKey!==key)return;D.mu={k:key,a:+a.toFixed(2),b:+b.toFixed(2),why};D.nr.presence({mu:D.mu}).catch(()=>{});muShow()}
 function muKeyNow(){return S.weapon.name+'|'+(D.opp&&D.opp.wn)+'|'+(D.opp&&Array.isArray(D.opp.cats)?D.opp.cats.join(','):'')}
 function myMu(){const m=D.role==='host'?D.mu:(D.opp&&D.opp.mu);if(!m)return{me:1,them:1,why:''};return D.role==='host'?{me:m.a,them:m.b,why:m.why}:{me:m.b,them:m.a,why:m.why}}
@@ -1879,7 +1886,13 @@ async function start(d){let sv=d&&d.S?d:null;if(!sv){try{sv=JSON.parse(localStor
   if(S.weapon){const im=await loadImg(sv.raw);if(im){raw=mk(im.width,im.height);raw.getContext('2d').drawImage(im,0,0);rawURL=sv.raw;if(sv.raw2){const i2=await loadImg(sv.raw2);if(i2){raw2=mk(i2.width,i2.height);raw2.getContext('2d').drawImage(i2,0,0);raw2URL=sv.raw2}}buildSprites();$('usecur').classList.remove('hide');showCard('')}else S.weapon=null}}
 const hot=window.claude&&window.claude.hot;
 if(hot&&hot.snapshot)hot.snapshot(()=>snap());
-setMode('armory',true);function boot2(){nextInfo();setMode(S.mode==='ai'?'ai':'armory',true);inviteBoot()}
+setMode('armory',true);function boot2(){nextInfo();setMode(S.mode==='ai'?'ai':'armory',true);inviteBoot();resumeBoot()}
+function matchSave(){try{if(D.nr&&D.code&&D.st!=='idle'&&D.st!=='over'&&D.st!=='lobby')localStorage.setItem('wz_match',JSON.stringify({code:D.code,role:D.role,match:D.match,round:D.round,myW:D.myW,opW:D.opW,t:Date.now()}));else if(D.st==='over')localStorage.removeItem('wz_match')}catch(e){}}
+setInterval(matchSave,2000);
+function resumeBoot(){let m=null;try{m=JSON.parse(localStorage.getItem('wz_match')||'null')}catch(e){}if(!m||Date.now()-m.t>10*60000||!S.weapon||D.nr)return;
+  modal(`<h2>Back to your match?</h2><div class="dsc"><span class="b">You</span><b>${+m.myW||0} – ${+m.opW||0}</b><span class="r">Rival</span></div><p class="sub">You left the app during a 1v1. Rejoin and the score carries on. The round you left is replayed.</p><div class="row"><button class="btn" data-act="rsno">No thanks</button><button class="btn pri" data-act="rsyes">Rejoin match</button></div><p class="tiny" id="dmsg"></p>`)}
+async function resumeMatch(){let m=null;try{m=JSON.parse(localStorage.getItem('wz_match')||'null')}catch(e){}if(!m)return hideModal();show('forge');showCard('');await duelStart(m.role,m.code,true);if(!D.nr)return;
+  Object.assign(D,{match:+m.match||0,round:+m.round||0,myW:+m.myW||0,opW:+m.opW||0,resume:true});D.nr.presence({res:Date.now()}).catch(()=>{});const mm=$('dmsg');if(mm)mm.textContent='Rejoining… waiting for your rival.'}
 function inviteBoot(){const m=/^#m-([a-z0-9]{4})$/i.exec(location.hash||'');if(!m)return;D.pendingJoin=m[1].toLowerCase();try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
   if(S.weapon&&!S.weapon.painting){show('forge');showCard('');duelModal();const c=$('dcode');if(c)c.value=D.pendingJoin.toUpperCase();const j=D.pendingJoin;D.pendingJoin='';duelStart('guest',j)}
   else{let b=$('swapban');if(!b){b=document.createElement('div');b.id='swapban';$('forge').prepend(b)}b.textContent='You’ve been invited to a 1v1 match. Pick or forge a weapon, then tap 1v1 online to join.';b.classList.remove('hide')}}

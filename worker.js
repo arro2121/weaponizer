@@ -26,8 +26,9 @@ export class Room {
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-async function claudeAsk(env, prompt) {
-  const models = [env.MODEL, 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-sonnet-4-5'].filter(Boolean);
+async function claudeAsk(env, prompt, tier) {
+  // Cheap and fast: Haiku for drawings and quick calls, Sonnet for designing the weapon.
+  const models = (tier === 'quick' ? [env.QUICK_MODEL, 'claude-haiku-5-5', 'claude-sonnet-5-6'] : [env.MODEL, 'claude-sonnet-5-6', 'claude-haiku-5-5']).filter(Boolean);
   let code = 'busy', detail = '';
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -36,7 +37,7 @@ async function claudeAsk(env, prompt) {
         r = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-api-key': String(env.ANTHROPIC_API_KEY).trim(), 'anthropic-version': '2023-06-01' },
-          body: JSON.stringify({ model, max_tokens: 8000, messages: [{ role: 'user', content: prompt }] }),
+          body: JSON.stringify({ model, max_tokens: tier === 'quick' ? 5000 : 7000, messages: [{ role: 'user', content: prompt }] }),
         });
       } catch (e) { detail = String(e); await sleep(800); continue; }
       if (r.ok) {
@@ -113,7 +114,7 @@ export default {
       if (!prompt) return Response.json({ error: 'Empty prompt' }, { status: 400 });
       let why = '';
       if (env.ANTHROPIC_API_KEY) {
-        const r = await claudeAsk(env, prompt);
+        const r = await claudeAsk(env, prompt, body.tier === 'quick' ? 'quick' : 'default');
         if (r.text) return Response.json({ text: r.text, via: 'claude' });
         why = r.code;
         if (!env.AI) return Response.json({ error: why, detail: r.detail }, { status: 502 });
