@@ -365,7 +365,14 @@ THE PROGRAM
   "on_hit": none, explode, shockwave, puddle, burst, splat, split, chain (lightning arcs), pull (yanks the enemy to the hero), push (knocks it far away), freeze, burn, poison, stick (sticks in then pops), stun, ricochet (bounces to the next enemy).
   "on_end": what happens when it expires or lands: none, explode, shockwave, puddle, burst, splat, split, spawn_again (bursts into a new set of the same thing).
   "aura": a field around it while it exists: none, pull (sucks enemies in), push, damage, slow.
-Numbers get balanced automatically, so describe the behaviour faithfully instead of worrying about power: lots of weak hits are bad against armour, one huge hit is bad against swarms.
+Numbers get balanced automatically, so describe the behaviour faithfully: lots of weak hits are bad against armour, one huge hit is bad against swarms.
+FAIR POWER (very important, this is a fair 1v1 game): the player can describe ANYTHING, even a nuke, a god or a black hole, and you keep the idea, but every weapon gets the same total power. Turn godlike ideas into fair moves with a real weakness:
+- big hits are slow: cooldown 3-8 seconds, or a hold charge, or a short range.
+- wide areas and many projectiles hit softly (damage 1-4); one precise hit can hit hard.
+- nothing kills instantly, nothing makes the hero permanently invincible, nothing heals to full, nothing fires forever without a cooldown.
+- control effects (stun, freeze, blind, slow, pull) last 3 seconds at most and need a cooldown of 5+ seconds.
+- at most 3 abilities. A "does everything" weapon picks its 3 best moves.
+Put one short sentence in "power_note" saying how its power was kept fair, like "The nuke takes 4 seconds to arm and leaves you open." 
 
 EXAMPLES (programs only)
 "get in a car and run over the enemies": form ride, contact_damage 8, move_speed 1.6, main_facing right, abilities [{"name":"Honk","action":"none","cooldown":3,"trigger":"enemy_near","trigger_range":2,"self":"none","spawn":{"sprite":"particle","count":10,"origin":"player","direction":"ring","motion":"straight","speed":6,"duration":0.35,"size":0.6,"damage":1,"on_hit":"push"}}]
@@ -384,7 +391,7 @@ ART
 "main_facing" and "alt_facing": "up" for upright pointed things, "right" for side-on creatures and vehicles, "round" for round or symmetric things.
 Also: "element": fire, ice, lightning, poison, shadow or none (enemies have weaknesses and immunities to these, so pick what the description implies). "shape": particle shape: drop, seed, leaf, petal, star, heart, note, spark, bubble, flame, snowflake, crumb, coin, bolt, smoke or square. "colors": two hex colours true to it. "idle": bob, spin, pulse, sway, wiggle or still. "sound": squish, clang, whoosh, pop, zap, crunch, boing, chime, thud or splash. "rarity": common, rare, epic or legendary, from how creative the description is.`;
 const PROMPT_B=`Reply with only a JSON object, no other text:
-{"name":"fun name, at most 24 characters","what":"what it is, 2 to 4 words","how":"one short sentence saying literally what happens in battle","form":"...","form_size":1.5,"contact_damage":0,"move_speed":1,"main_facing":"...","alt_facing":"...","is_person":false,"handheld":true,"grip":0.15,"element":"...","shape":"...","colors":["#rrggbb","#rrggbb"],"idle":"...","sound":"...","rarity":"...","abilities":[...],"flavor":"one witty sentence, at most 90 characters","art_alt":"","creativity":5}`;
+{"name":"fun name, at most 24 characters","what":"what it is, 2 to 4 words","how":"one short sentence saying literally what happens in battle","form":"...","form_size":1.5,"contact_damage":0,"move_speed":1,"main_facing":"...","alt_facing":"...","is_person":false,"handheld":true,"grip":0.15,"element":"...","shape":"...","colors":["#rrggbb","#rrggbb"],"idle":"...","sound":"...","rarity":"...","abilities":[...],"power_note":"how it was kept fair, at most 90 characters","flavor":"one witty sentence, at most 90 characters","art_alt":"","creativity":5}`;
 const makePrompt=(t,notes)=>PROMPT_A+'\n\nThe player described: "'+t.replace(/["\\]/g,"'")+'"\n\n'+(notes?'RESEARCH NOTES found on the web about what they described. Use them so the weapon is accurate: draw every listed part in its real colours, and turn the listed powers into abilities (one ability per major power where possible, up to 6):\n'+JSON.stringify({topic:notes.topic,appearance:notes.appearance,parts:notes.parts,powers:notes.powers,how_used:notes.how_used}).slice(0,3000)+'\n\n':'')+FIDELITY+PROMPT_B;
 const FIDELITY=`FOLLOW THE DESCRIPTION EXACTLY. The player must get precisely what they wrote, behaving the way it would in real life:
 - Counts are literal: "one stream" means one ability making one stream (count 1); "three arrows" means count 3; "a single shot" means count 1.
@@ -441,7 +448,7 @@ function calcScale(w){let dps=0;for(const ab of w.abilities){const sp=ab.spawn,p
   if(!sp||sp.damage<=0&&sp.aura!=='damage')continue;const fx=(sp.onHit!=='none'||sp.onEnd!=='none')?1.3:1;
   if(PERSIST.includes(sp.motion)){const alive=Math.min(ab.maxAlive,Math.max(sp.count,sp.count*Math.min(sp.dur,30)/ab.cooldown));dps+=per*alive*(sp.rate==='repeat'||sp.aura==='damage'?1.6:1/Math.max(ab.cooldown,1))*fx}
   else{let hits=Math.pow(sp.count,.8);if(PROJ.includes(sp.motion)||['roll','boomerang','beam','swing'].includes(sp.motion))hits*=Math.min(2,1+sp.pierce*.25+(sp.motion==='beam'||sp.motion==='swing'?.4:0));dps+=per*hits*fx/Math.max(.15,ab.cooldown)}}
-  if(w.form==='ride'||w.form==='become')dps+=(8+w.contact*4)*1.3;return clamp(85/Math.max(1,dps),.4,4)}
+  if(w.form==='ride'||w.form==='become')dps+=(8+w.contact*4)*1.3;w.rawPow=dps;return clamp(85/Math.max(1,dps),.12,4)}
 function normW(v,fb){v=v&&typeof v==='object'?v:{};const cols=Array.isArray(v.colors)?v.colors.filter(c=>HEX.test(c)).slice(0,2):[];while(cols.length<2)cols.push(fb.colors[cols.length]);
   let abs=(Array.isArray(v.abilities)?v.abilities:[]).slice(0,6).map(normAb);if(!abs.length)abs=fb.abilities;
   const w={name:String(v.name||fb.name).slice(0,28),what:String(v.what||'').slice(0,40),how:String(v.how||fb.how||'').slice(0,160),element:one(v.element,EL,fb.element),rarity:RAR[v.rarity]?v.rarity:fb.rarity,shape:one(v.shape,SHAPES,fb.shape),colors:cols,idle:one(v.idle,IDLES,fb.idle),sound:one(v.sound,SOUNDS,fb.sound),flavor:String(v.flavor||'').slice(0,120),
@@ -450,7 +457,7 @@ function normW(v,fb){v=v&&typeof v==='object'?v:{};const cols=Array.isArray(v.co
   if(!abs.some(a=>a.spawn&&(a.spawn.damage>0||a.spawn.aura==='damage')||a.self!=='none')&&!w.contact)w.abilities=fb.abilities;
   const persistMain=abs.some(a=>a.spawn&&a.spawn.sprite==='main'&&PERSIST.includes(a.spawn.motion));if(w.form==='none'&&w.handheld&&!persistMain&&v.handheld!==false)w.form='hold';if(w.form==='hold'&&!persistMain)w.handheld=true;
   if(v.is_person===true){w.form='become';w.handheld=false;w.person=true;if(w.facing==='up')w.facing='right';if(w.formSize<1)w.formSize=1.3;const hasAlt=typeof v.art_alt==='string'&&v.art_alt.length>8;for(const a of w.abilities)if(a.spawn&&a.spawn.sprite==='main')a.spawn.sprite=hasAlt&&!['swing','stab','slam','stream','beam'].includes(a.spawn.motion)?'alt':'particle';if(!w.contact)w.contact=4}
-  w.creativity=clamp(Math.round(+v.creativity||0),0,10);w.tune={pow:5,spd:5,rch:5,siz:5,eff:5};
+  w.creativity=clamp(Math.round(+v.creativity||0),0,10);w.powerNote=String(v.power_note||'').slice(0,100);if(w.abilities.length>3)w.abilities=w.abilities.slice(0,3);w.tune={pow:5,spd:5,rch:5,siz:5,eff:5};
   w.scale=calcScale(w);return w}
 const EC={none:['#e5484d','#ffd23f'],fire:['#ff7a1a','#ffd23f'],ice:['#7fd3ff','#ffffff'],lightning:['#f7c800','#fff3a0'],poison:['#57c46f','#c8f5d2'],shadow:['#7b3fe4','#d8c8ff']};
 function tmpl(m){const A=(o,sp)=>Object.assign({name:'Attack',cooldown:1,trigger:'enemy_near',trigger_range:5,self:'none',max_alive:30},o,sp?{spawn:Object.assign({sprite:'main',count:1,origin:'player',direction:'at_target',motion:'straight',speed:6,duration:1.2,size:1,spin:0,pierce:0,damage:5,hit_rate:'once',knockback:3,trail:'particles',on_hit:'burst',on_end:'none',aura:'none'},sp)}:{});
@@ -615,7 +622,7 @@ function showCard(note){const w=S.weapon;if(!w||!stk)return;setFight();tunePanel
   const c1=w.colors[0],sum=k=>w.abilities.reduce((m,a)=>Math.max(m,a.spawn?a.spawn[k]:0),0),dmg=clamp(Math.round(46/w.scale/8),1,10),spd=clamp(Math.round(10-Math.min(...w.abilities.map(a=>a.cooldown))*2),1,10),rng=clamp(Math.round(Math.max(...w.abilities.map(a=>a.range))),1,10),sz=clamp(Math.round(sum('size')*2.5||w.formSize*3),1,10);
   $('wstats').innerHTML=[['Power',clamp(Math.round(5*(RAR[w.rarity].m)+(w.abilities.length-1)),1,10)],['Speed',spd],['Range',rng],['Size',sz]].map(([n,v])=>`<div class="st"><span>${n}</span><i><b style="width:${v*10}%;--c:${c1};--c2:${hexA(c1,.6)}"></b></i><em>${v}</em></div>`).join('');
   $('wplay').textContent=(w.how?w.how.replace(/\.?$/,'.'):'')+' '+(w.element!=='none'?ELD[w.element]+'.':'');
-  $('wflav').textContent=w.flavor?'“'+w.flavor+'”':'';$('wnote').textContent=note||'';{const sr=$('wsrc');sr.textContent='';if(w.sources&&w.sources.length){const h=document.createElement('div');h.className='srch';h.textContent='Researched from:';sr.appendChild(h);for(const s of w.sources){if(!/^https:\/\//.test(s.url))continue;const a=document.createElement('a');a.href=s.url;a.target='_blank';a.rel='noopener';a.textContent=s.title;sr.appendChild(a)}}}
+  $('wflav').textContent=w.flavor?'“'+w.flavor+'”':'';$('wnote').textContent=[w.powerNote?'⚖ Kept fair: '+w.powerNote:(w.rawPow>170?'⚖ Kept fair: its huge power was toned down so 1v1s stay even.':''),note||''].filter(Boolean).join(' ');{const sr=$('wsrc');sr.textContent='';if(w.sources&&w.sources.length){const h=document.createElement('div');h.className='srch';h.textContent='Researched from:';sr.appendChild(h);for(const s of w.sources){if(!/^https:\/\//.test(s.url))continue;const a=document.createElement('a');a.href=s.url;a.target='_blank';a.rel='noopener';a.textContent=s.title;sr.appendChild(a)}}}
   setFight();cardAnim()}
 function idleXf(t,idle){switch(idle){case'bob':return{dy:Math.sin(t*3)*5,rot:0,sc:1};case'spin':return{dy:0,rot:t*2.5,sc:1};case'pulse':return{dy:0,rot:0,sc:1+Math.sin(t*5)*.08};case'sway':return{dy:0,rot:Math.sin(t*2.4)*.28,sc:1};case'wiggle':return{dy:0,rot:Math.sin(t*22)*.09,sc:1};default:return{dy:0,rot:0,sc:1}}}
 function cardAnim(){cancelAnimationFrame(cardRaf);const c=$('wspr'),x=c.getContext('2d'),w=S.weapon,R=RAR[w.rarity],t0=performance.now(),W=720,H=440,src=raw||stk;
@@ -884,7 +891,7 @@ function pancake(e){const C=ET[e.type].c,c=dctx;c.save();c.translate(e.x,e.y);c.
 /* ---------- weapon program engine ---------- */
 function ws(){return{size:40*S.up.size,dmg:30}}
 const rmul=()=>(RAR[S.weapon.rarity]||RAR.rare).m;
-function abSt(ab){const sp=ab.spawn||{},u=S.up,tm=tuneMul();return{dmg:(4+(sp.damage??5)*3.2)*S.weapon.scale*u.dmg*rmul()*tm.d,size:clamp((20+(sp.size??1)*22)*u.size*tm.s,8,320),spd:80+(sp.speed??5)*45,rng:(60+ab.range*40)*u.rng*tm.r,dur:(sp.dur??1)*(PROJ.includes(sp.motion)||sp.motion==='roll'?u.rng:1),cd:Math.max(.12,ab.cooldown*u.cd*tm.c)}}
+function abSt(ab){const sp=ab.spawn||{},u=S.up,tm=tuneMul();return{dmg:(4+(sp.damage??5)*3.2)*S.weapon.scale*u.dmg*rmul()*tm.d,size:clamp((20+(sp.size??1)*22)*u.size*tm.s,8,G&&G.duel?150:320),spd:80+(sp.speed??5)*45,rng:(60+ab.range*40)*u.rng*tm.r,dur:(sp.dur??1)*(PROJ.includes(sp.motion)||sp.motion==='roll'?u.rng:1),cd:Math.max(.12,ab.cooldown*u.cd*tm.c)}}
 const contactDmg=()=>(8+S.weapon.contact*4)*S.weapon.scale*S.up.dmg*rmul(),formPx=()=>clamp((40+S.weapon.formSize*30)*S.up.size,40,260);
 const eio=k=>k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
 const ACTS={
@@ -954,7 +961,7 @@ If this names or clearly refers to something specific worth checking (a weapon, 
 Reply with only JSON: {"topic":"what you researched","appearance":"one or two sentences","parts":["part: colour and purpose"],"powers":["power: what it does"],"how_used":"one sentence","sources":[{"title":"page title","url":"https://..."}]}`;
 function fire(ab,i,st,tg){const p=G.p,sp=ab.spawn;G.curAbI=i;if(ab.hex)hexOnFoes(ab);if(G.duel)duelOnFire(ab,st,tg);doSelf(ab,st,tg);if(!sp)return;const ens=G.en.filter(live);
   let origins=[null];if(sp.origin==='summon'){origins=i===0?[]:G.ents.filter(o=>o.ab===0&&!o.stuck).map(o=>[o.x,o.y-(o.z||0)-o.size*.2]);if(!origins.length)origins=[[p.x,p.y-8]]}
-  const n=Math.min(60,sp.count+(sp.count>1||['straight','homing','fall','arc','bounce','roll','zigzag','chase'].includes(sp.motion)?S.up.multi:0)),room=ab.maxAlive-G.ents.filter(o=>o.ab===i).length;let made=0;
+  const n=Math.min(G.duel?8:60,sp.count+(sp.count>1||['straight','homing','fall','arc','bounce','roll','zigzag','chase'].includes(sp.motion)?S.up.multi:0)),room=ab.maxAlive-G.ents.filter(o=>o.ab===i).length;let made=0;
   for(const og of origins)for(let k=0;k<n;k++){if(PERSIST.includes(sp.motion)&&made>=room)break;const t=sp.dir==='each_enemy'&&ens.length?ens[k%ens.length]:tg;spawnEnt(i,st,sp,og,t,k,n,0);made++}
   if(!['swing','stab','slam'].includes(sp.motion)||true)snd(true)}
 function originPos(sp,og,t,k,n){const p=G.p;switch(sp.origin){case'hand':return p.hand?[p.hand[0],p.hand[1]]:[p.x,p.y];case'sky_above_target':return t?[t.x+rnd(-22,22),t.y+rnd(-16,16)]:[rnd(60,W-60),rnd(140,H-60)];
@@ -1277,7 +1284,7 @@ $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-act]');i
 
 /* ---------- 1v1 online duel ---------- */
 let ROOMP=null;function getRoom(){if(!ROOMP)ROOMP=(async()=>{try{return window.claude&&window.claude.use?await window.claude.use('room'):null}catch(e){return null}})();return ROOMP}
-const WZVER='12-22o';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
+const WZVER='12-22p';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
 const DHP=1000,BLUE='#3aa0ff',RED='#ff4a4a';
 const D={nr:null,code:'',role:'',opp:null,unsub:null,lastGo:0,st:'idle',sendT:0,atkN:0,rematch:false,round:0,match:0,myW:0,opW:0,lastOppAtk:0,fx:[],saveHp:0,saveMax:0,result:'',img:null,imgH:'',ici:0,icT:0,rimg:{},rso:null,rURL:'',rH:'',koSent:0,buf:[],imm:[],def:[],ready:false,psig:'',swap:false};
 /* coordinates are sent in the host's frame; the guest sees the arena turned round so each player starts at the bottom */
