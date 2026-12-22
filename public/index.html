@@ -99,6 +99,7 @@ h1{margin:0;font:700 clamp(32px,10vw,50px)/1 "Chakra Petch",sans-serif;backgroun
 .stars{display:flex;justify-content:center;gap:10px;margin:4px 0 6px;font-size:40px;line-height:1}.stars span{color:#3a3f48;text-shadow:0 2px 0 #000}.stars span.on{color:#ffd23f;text-shadow:0 0 14px rgba(255,210,63,.6),0 2px 0 #7a5208}
 .dsc .b{color:#3aa0ff;font-weight:700}.dsc .r{color:#ff4a4a;font-weight:700}h2.winh{color:#ffd23f;text-shadow:0 0 18px rgba(255,210,63,.5)}
 #game.duelmode .hpw,#game.duelmode .mid{visibility:hidden}
+#dashb{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(22px,env(safe-area-inset-bottom));z-index:6}#dashb.hide{display:none}#dashb .gl{font-size:24px}
 #vs{position:absolute;inset:0;z-index:30;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;pointer-events:none;animation:vsf 2.3s ease forwards;background:rgba(5,6,9,.55)}#vs.hide{display:none}
 #vs .vsl,#vs .vsr{display:flex;flex-direction:column;align-items:center;gap:8px;padding:30px 8px;height:62%;justify-content:center;min-width:0}
 #vs .vsl{background:linear-gradient(100deg,rgba(58,160,255,.85),rgba(20,50,110,.9));clip-path:polygon(0 0,100% 6%,88% 100%,0 100%);animation:vsl .45s cubic-bezier(.2,.9,.3,1.2) both}
@@ -791,7 +792,7 @@ function spawn(type){let x,y,k=0;do{x=rnd(40,W-40);y=rnd(110,H-50);k++}while(Mat
 
 /* ---------- input ---------- */
 const keys={};let joy=null;
-addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='Escape'&&G&&!G.over&&!G.wait)pauseGame();if(G&&!e.repeat&&$('modal').classList.contains('hide')&&!$('game').classList.contains('hide')){let n='123456'.indexOf(e.key);if(e.key===' ')n=0;if(n>=0){e.preventDefault();press(n)}}});
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key==='Escape'&&G&&!G.over&&!G.wait)pauseGame();if(e.key==='Shift'&&G&&G.duel){duelDash();return}if(G&&!e.repeat&&$('modal').classList.contains('hide')&&!$('game').classList.contains('hide')){let n='123456'.indexOf(e.key);if(e.key===' ')n=0;if(n>=0){e.preventDefault();press(n)}}});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;let n='123456'.indexOf(e.key);if(e.key===' ')n=0;if(n>=0)releaseAb(n)});
 gc.addEventListener('pointerdown',e=>{e.preventDefault();ac();try{gc.setPointerCapture(e.pointerId)}catch(_){}const r=gc.getBoundingClientRect();if(e.pointerType==='mouse'){if(G){G.mouse={x:e.clientX-r.left,y:e.clientY-r.top,t:G.t};press(0)}return}joy={id:e.pointerId,x0:e.clientX-r.left,y0:e.clientY-r.top,x:e.clientX-r.left,y:e.clientY-r.top}});
 gc.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'&&G){const r=gc.getBoundingClientRect();G.mouse={x:e.clientX-r.left,y:e.clientY-r.top,t:G.t};return}if(!joy||e.pointerId!==joy.id)return;const r=gc.getBoundingClientRect();joy.x=e.clientX-r.left;joy.y=e.clientY-r.top});
@@ -824,7 +825,9 @@ function hit(e,d,ang,kb,noChain){if(!live(e))return'x';const w=S.weapon,T=ET[e.t
   if(armored){G.bad+=.3;if(G.t-(e.at||-9)>.35){e.at=G.t;G.tx.push({x:e.x+rnd(-8,8),y:e.y-e.r-20,t:'ARMOUR',c:'#cfd5de',life:.6,max:.6})}if(G.t-G.lb>.12){G.lb=G.t;tone(900,.07,'square',.02,700)}}
   dmg(e,dm,crit,m>1?'#ff7a1a':armored?'#aab1bd':null,m>1);return'ok'}
 function dmg(e,dm,crit,col,weak){if(e.dead)return;if(e.type==='rival'&&D.opp&&!D.opp.sh){const im=rivalImmune(G.curAbI);if(im){if(!e.imT||G.t-e.imT>.5){e.imT=G.t;G.tx.push({x:e.x,y:e.y-40,t:'IMMUNE',c:'#ffd23f',life:.7,max:.7})}return}}
-  if(e.type==='rival'&&D.opp&&D.opp.sh){if(!e.blkT||G.t-e.blkT>.4){e.blkT=G.t;G.tx.push({x:e.x,y:e.y-40,t:'BLOCKED',c:'#9fd8ff',life:.6,max:.6})}return}e.hp-=dm;e.flash=.09;
+  if(e.type==='rival'&&D.opp&&D.opp.dg){if(!e.dgT||G.t-e.dgT>.3){e.dgT=G.t;G.tx.push({x:e.x,y:e.y-40,t:'DODGED',c:'#9fd8ff',life:.6,max:.6})}return}
+  if(e.type==='rival'&&D.opp&&D.opp.sh){if(!e.blkT||G.t-e.blkT>.4){e.blkT=G.t;G.tx.push({x:e.x,y:e.y-40,t:'BLOCKED',c:'#9fd8ff',life:.6,max:.6})}return}
+  if(e.type==='rival')dm=duelGov(e,dm);e.hp-=dm;e.flash=.09;
   G.tx.push({x:e.x+rnd(-8,8),y:e.y-e.r-6,t:Math.round(dm)+(crit?'!':'')+(weak?' ×2':''),c:col||(crit?'#ffd23f':'#ffffff'),life:.75,max:.75,big:crit||weak});
   if(G.t-G.lh>.06){G.lh=G.t;SFX.hit()}if(e.hp<=0)kill(e)}
 function kill(e){e.dead=true;if(G.squash)pancake(e);G.kills++;S.kills++;G.combo=(G.comboT>0?(G.combo||0)+1:1);G.comboT=2.6;G.comboMax=Math.max(G.comboMax||0,G.combo);const pts=Math.round(10*Math.max(1,e.max/30)*(1+(G.combo-1)*.25));G.score=(G.score||0)+pts;G.comboPop=.25;if(G.combo>=2){G.tx.push({x:e.x,y:e.y-e.r-26,t:'x'+G.combo+' combo',c:'#ffd23f',life:.9,max:.9});tone(380+Math.min(G.combo,16)*45,.09,'triangle',.035,520+Math.min(G.combo,16)*45)}const C=ET[e.type].c;SFX.die();
@@ -1274,7 +1277,7 @@ function hostGo(newMatch){if(newMatch){D.match++;D.round=1;D.myW=0;D.opW=0}else 
 function beginDuel(){hideModal();D.st='count';D.rematch=false;D.result='';D.fx=[];D.buf=[];if(!D.saveHp){D.saveHp=S.hp;D.saveMax=S.maxhp}S.maxhp=DHP;D.nr.presence({rm:null,st:'fight',hp:DHP,ko:null}).catch(()=>{});
   show('game');$('game').classList.add('duelmode');G=null;startLevel(false);G.duel=true;G.wx=[];G.cl=[];buildBg();G.am=[];
   G.waves=[{}];G.q=[];G.bn=null;G.tut=0;const first=D.round===1;G.cnt=first?5.2:3.4;G.cnt0=G.cnt;G.dHeal=0;S.hp=DHP;G.lastHp=DHP;G.trail=DHP;G.rtrail=DHP;G.koT=0;
-  G.p.x=W/2;G.p.y=H*.8;G.p.face=-Math.PI/2;
+  G.p.x=W/2;G.p.y=H*.8;G.p.face=-Math.PI/2;G.dBoost=1;G.eng=0;G.dlog=[];G.dashCD=0;G.dodge=0;G.maxR=0;dashBtn();
   const e={type:'rival',x:W/2,y:H*.2,r:17,hp:1e6,max:1e6,sp:0,dmg:0,kx:0,ky:0,slow:0,burn:0,poison:0,mark:0,flash:0,t:0,seed:3,sh:1,blink:3,sq:0,spawnT:0,face:1,rv:{x:W/2,y:H*.2,face:Math.PI/2,trail:[],step:0,moving:false,blink:2,r:17}};G.en.push(e);G.rival=e;
   if(first)showVS()}
 function showVS(){let v=$('vs');if(!v){v=document.createElement('div');v.id='vs';$('game').appendChild(v)}const o=D.opp||{};
@@ -1284,7 +1287,7 @@ function showVS(){let v=$('vs');if(!v){v=document.createElement('div');v.id='vs'
 function duelKind(sp,self){if(!sp)return self&&self!=='none'?'self':'';const m=sp.motion;return m==='swing'||m==='stab'||m==='slam'?'melee':m==='beam'?'beam':m==='stream'?'':m==='fall'?'fall':m==='arc'?'arc':['stay','grow','on_player','orbit_player'].includes(m)?'area':'shot'}
 function duelOnFire(ab,st,tg){if(!G||!G.duel||!D.nr)return;const k=duelKind(ab.spawn,ab.self);if(!k)return;D.atkN++;const p=G.p,sp=ab.spawn,t=tg||G.rival;
   D.lastAtk={n:D.atkN,k,a:+flipA(p.face).toFixed(2),c:Math.min(8,sp?sp.count||1:1),s:Math.round(st.size||30),lk:sp&&sp.look||'none',sp:sp?sp.sprite:'',tx:t?+flipX(t.x/W).toFixed(3):.5,ty:t?+flipX(t.y/H).toFixed(3):.5,sl:ab.self||''}}
-function duelUpdate(dt){const p=G.p,e=G.rival,o=D.opp;
+function duelUpdate(dt){const p=G.p,e=G.rival,o=D.opp;duelBalance(dt);
   if(G.cnt>0){G.cnt-=dt;if(G.cnt<=0){D.st='fight';SFX.zap();G.fightT=1}}if(G.fightT>0)G.fightT-=dt;if(G.koT>0)G.koT-=dt;
   if(e&&o){if(typeof o.x==='number'&&typeof o.y==='number'){if(!isFinite(e.x)||!isFinite(e.y)){e.x=W/2;e.y=H/2}const sp=netPos(),tx=clamp(flipX(sp[0]),0,1)*W,ty=clamp(flipX(sp[1]),0,1)*H,dx=tx-e.x,dy=ty-e.y;e.x+=dx*Math.min(1,dt*22);e.y+=dy*Math.min(1,dt*22);const mv=Math.hypot(dx,dy)>2;e.rv.moving=mv;if(mv)e.rv.step+=dt*12;e.rv.x=e.x;e.rv.y=e.y;e.rv.face=typeof o.f==='number'?flipA(o.f):e.rv.face}
     e.spawnT=o.iv?1:0;
@@ -1294,7 +1297,7 @@ function duelUpdate(dt){const p=G.p,e=G.rival,o=D.opp;
   G.dealt=e?Math.max(0,1e6-e.hp):0;
   G.trail+=(S.hp-G.trail)*Math.min(1,dt*(S.hp>G.trail?20:2.2));const rh=o&&typeof o.hp==='number'?o.hp:DHP;G.rtrail+=(rh-G.rtrail)*Math.min(1,dt*(rh>G.rtrail?20:2.2));
   for(const f of D.fx){f.t+=dt;if(f.k==='shot'){f.x+=Math.cos(f.a)*f.v*dt;f.y+=Math.sin(f.a)*f.v*dt;if(Math.random()<.5)G.fx.push({k:'pt',x:f.x,y:f.y,vx:0,vy:0,life:.25,max:.25,c:f.c,r:2})}if(f.k==='arc'){const u=Math.min(1,f.t/f.life);f.x=f.x0+(f.x1-f.x0)*u;f.y=f.y0+(f.y1-f.y0)*u-Math.sin(u*Math.PI)*80;if(u>=1&&!f.done){f.done=1;burstAt(f.x1,f.y1,f.c)}}if(f.k==='fall'&&!f.done&&f.t>=.35){f.done=1;burstAt(f.x,f.y,f.c)}}D.fx=D.fx.filter(f=>f.t<f.life);
-  D.sendT-=dt;if(D.sendT<=0&&D.nr){D.sendT=.033;const sm=G.ents.find(x=>x.sp&&x.sp.motion==='stream'&&!x.dead);D.nr.presence({x:+flipX(p.x/W).toFixed(4),y:+flipX(p.y/H).toFixed(4),f:+flipA(p.face).toFixed(2),hp:Math.round(S.hp),dealt:Math.round(G.dealt),atk:D.lastAtk||null,sm:!!sm,slk:sm?sm.sp.look:null,sh:(G.shield||0)>0,iv:(G.invis||0)>0,z:Math.round(p.z||0)}).catch(()=>{})}
+  D.sendT-=dt;if(D.sendT<=0&&D.nr){D.sendT=.033;const sm=G.ents.find(x=>x.sp&&x.sp.motion==='stream'&&!x.dead);D.nr.presence({x:+flipX(p.x/W).toFixed(4),y:+flipX(p.y/H).toFixed(4),f:+flipA(p.face).toFixed(2),hp:Math.round(S.hp),dealt:Math.round(G.dealt),atk:D.lastAtk||null,sm:!!sm,slk:sm?sm.sp.look:null,sh:(G.shield||0)>0,iv:(G.invis||0)>0,dg:(G.dodge||0)>0,z:Math.round(p.z||0)}).catch(()=>{})}
   if(D.st==='fight'&&S.hp<=0){D.koSent=D.match*10+D.round;D.nr&&D.nr.presence({ko:D.koSent,hp:0}).catch(()=>{});roundOver(false)}}
 function netPos(){const B=D.buf,n=B.length,o=D.opp;if(!n)return[o.x,o.y];const rt=performance.now()-90;if(n===1||rt<=B[0].t)return[B[0].x,B[0].y];
   for(let i=n-1;i>0;i--){const a=B[i-1],b=B[i];if(rt>=a.t&&rt<=b.t){const k=(rt-a.t)/Math.max(1,b.t-a.t);return[a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k]}}
@@ -1358,7 +1361,7 @@ function roundOver(win){if(D.st!=='fight'&&D.st!=='count')return;D.st='rdone';if
   if(D.role==='host')setTimeout(()=>{if(D.st==='rdone'&&D.opp)hostGo(false)},4600)}
 function matchOver(win){D.st='over';D.result=win?'win':'lose';modal(`<h2 class="${win?'winh':''}">${win?'VICTORY':'DEFEAT'}</h2><div class="dsc"><span class="b">You</span><b>${D.myW} – ${D.opW}</b><span class="r">Rival</span></div><p class="sub">${win?'Your '+esc(S.weapon.name)+' took the best of 3.':'Their '+esc(String((D.opp&&D.opp.wn)||'weapon'))+' took the best of 3.'}</p><p class="sub" id="dwait2"></p><div class="row"><button class="btn" data-act="dleave">Leave</button><button class="btn pri" data-act="drematch">Rematch</button></div>`)}
 function duelRematch(){if(!D.nr)return;D.rematch=true;D.nr.presence({rm:D.match}).catch(()=>{});const w=$('dwait2');if(w)w.textContent='Waiting for your opponent…';if(D.opp&&D.opp.rm===D.match)startPick()}
-async function duelLeave(silent){try{gc.style.transform=''}catch(e){}const nr=D.nr;if(D.icT){clearInterval(D.icT);D.icT=0}if(D.unsub){try{D.unsub()}catch(e){}D.unsub=null}D.nr=null;D.opp=null;D.st='idle';$('game').classList.remove('duelmode');const v=$('vs');if(v)v.classList.add('hide');if(nr){try{await nr.leave()}catch(e){}}if(D.saveHp){S.hp=D.saveHp;S.maxhp=D.saveMax||S.maxhp;D.saveHp=0}if(!silent){if(G)G.duel=false;toForge(false)}}
+async function duelLeave(silent){{const b=$('dashb');if(b)b.classList.add('hide')}try{gc.style.transform=''}catch(e){}const nr=D.nr;if(D.icT){clearInterval(D.icT);D.icT=0}if(D.unsub){try{D.unsub()}catch(e){}D.unsub=null}D.nr=null;D.opp=null;D.st='idle';$('game').classList.remove('duelmode');const v=$('vs');if(v)v.classList.add('hide');if(nr){try{await nr.leave()}catch(e){}}if(D.saveHp){S.hp=D.saveHp;S.maxhp=D.saveMax||S.maxhp;D.saveHp=0}if(!silent){if(G)G.duel=false;toForge(false)}}
 function duelEnd(why){if(G)G.over=true;modal(`<h2>Match over</h2><p class="sub">${why==='left'?'Your opponent left the match.':'The connection was lost.'}</p><div class="row"><button class="btn pri" data-act="dleave">Back to the forge</button></div>`)}
 
 /* 1v1 immunities: each player picks two broad categories that can't hurt them */
@@ -1382,7 +1385,7 @@ function wCats(w){const s=new Set();(w.abilities||[]).forEach(ab=>abCats(w,ab).f
 let ABC=null;function abCatsI(i){if(!ABC||ABC.w!==S.weapon)ABC={w:S.weapon,c:S.weapon.abilities.map(ab=>abCats(S.weapon,ab))};return ABC.c[i]||[]}
 function rivalImmune(i){const im=D.opp&&Array.isArray(D.opp.imm)?D.opp.imm:[];if(!im.length||i==null||i<0)return null;const c=abCatsI(i);for(const x of c)if(im.includes(x))return x;return null}
 function immModal(){if(D.st!=='pick')return;const o=D.opp||{},rc=Array.isArray(o.cats)?o.cats.filter(x=>IMMN[x]):[],mc=wCats(S.weapon);
-  modal(`<h2>Pick 2 immunities</h2><p class="sub">Attacks in these categories can’t hurt you for the whole match. Best of 3, ${DHP} health each.</p>
+  modal(`<h2>Pick 2 immunities</h2><p class="sub">Attacks in these categories can’t hurt you for the whole match. Best of 3, ${DHP} health each. Weapons are balanced for 1v1: damage is capped, weaker weapons get a boost, and everyone gets a Dodge.</p>
   <div class="imv"><div><b class="b">Your ${esc(S.weapon.name)}</b><span>${mc.map(x=>esc(IMMN[x])).join(', ')}</span></div><div><b class="r">Rival ${esc(String(o.wn||'…'))}</b><span>${rc.length?rc.map(x=>esc(IMMN[x])).join(', '):'Waiting…'}</span></div></div>
   <div class="imgrid">${IMM.map(([k,n])=>`<button class="imb${D.imm.includes(k)?' on':''}${rc.includes(k)?' hot':''}" data-act="dimm" data-v="${k}">${esc(n)}</button>`).join('')}</div>
   <p class="tiny">${immAll()?'<b style="color:#ff9a85">That would block every one of their attacks. Leave at least one able to hit you.</b>':'Red outlines show what your rival’s weapon does.'}</p><div class="row"><button class="btn" data-act="dleave">Leave</button><button class="btn pri" data-act="dready" ${D.imm.length===2&&!immAll()?'':'disabled'}>${D.ready?'Waiting for rival…':'Ready'}</button></div>`)}
@@ -1396,9 +1399,9 @@ function startPick(){D.st='pick';D.imm=[];D.ready=false;D.nr.presence({imm:null,
 const HEXN={blind:'BLINDED',ink:'INKED',fog:'FOGGED IN',flip:'UPSIDE DOWN',mirror:'MIRRORED',invert:'CONTROLS REVERSED',freeze:'FROZEN',slow:'SLOWED',silence:'SILENCED',drunk:'DIZZY',shake:'SHAKEN',shrink:'SHRUNK'};
 const HEXK=Object.keys(HEXN);
 function normHex(h){if(!h||typeof h!=='object')return null;const k=String(h.kind||h.type||'').toLowerCase();if(!HEXN[k])return null;return{kind:k,secs:clamp(+h.seconds||+h.secs||3,1,8)}}
-function hexMe(k,d){if(!G||!HEXN[k])return;if((G.shield||0)>0){G.tx.push({x:G.p.x,y:G.p.y-44,t:'SHIELDED',c:'#9fd8ff',life:.7,max:.7});return}G.hx=G.hx||{};G.hx[k]=Math.max(G.hx[k]||0,d);G.bn={t:HEXN[k]+' '+Math.round(d)+'s',life:1.6};SFX.zap();
+function hexMe(k,d){if(!G||!HEXN[k])return;if(G.duel)d=Math.min(d,['blind','freeze','silence'].includes(k)?3:4);if((G.shield||0)>0){G.tx.push({x:G.p.x,y:G.p.y-44,t:'SHIELDED',c:'#9fd8ff',life:.7,max:.7});return}G.hx=G.hx||{};G.hx[k]=Math.max(G.hx[k]||0,d);G.bn={t:HEXN[k]+' '+Math.round(d)+'s',life:1.6};SFX.zap();
   if(k==='ink'){G.inkB=[...Array(9)].map(()=>({x:rnd(.05,.95)*W,y:rnd(.12,.92)*H,r:rnd(.12,.24)*Math.min(W,H),s:Math.random()*99}))}}
-function hexOnFoes(ab){const h=ab.hex;if(!h)return;if(G.duel){if(rivalImmune(G.curAbI)){G.tx.push({x:G.rival.x,y:G.rival.y-50,t:'IMMUNE',c:'#ffd23f',life:.7,max:.7});return}D.hexN=(D.hexN||0)+1;D.nr&&D.nr.presence({hex:{n:D.hexN,k:h.kind,d:h.secs}}).catch(()=>{});G.tx.push({x:G.rival.x,y:G.rival.y-50,t:HEXN[h.kind]+'!',c:'#c79bff',life:1,max:1});return}
+function hexOnFoes(ab){const h=ab.hex;if(!h)return;if(G.duel){if(rivalImmune(G.curAbI)){G.tx.push({x:G.rival.x,y:G.rival.y-50,t:'IMMUNE',c:'#ffd23f',life:.7,max:.7});return}D.hexT=D.hexT||{};if(G.t-(D.hexT[G.curAbI]??-99)<10){return}D.hexT[G.curAbI]=G.t;D.hexN=(D.hexN||0)+1;D.nr&&D.nr.presence({hex:{n:D.hexN,k:h.kind,d:h.secs}}).catch(()=>{});G.tx.push({x:G.rival.x,y:G.rival.y-50,t:HEXN[h.kind]+'!',c:'#c79bff',life:1,max:1});return}
   for(const e of G.en){if(!live(e))continue;if(Math.hypot(e.x-G.p.x,e.y-G.p.y)>360)continue;if(h.kind==='freeze'||h.kind==='silence')e.stun=Math.max(e.stun||0,h.secs*.6);else e.slow=Math.max(e.slow||0,h.secs)}}
 function hexUpdate(dt){const hx=G&&G.hx;let tf='';if(hx){for(const k in hx){hx[k]-=dt;if(hx[k]<=0)delete hx[k]}if(hx.flip)tf+='rotate(180deg) ';if(hx.mirror)tf+='scaleX(-1) ';if(hx.drunk)tf+=`rotate(${(Math.sin(G.t*2.2)*7).toFixed(2)}deg) scale(1.06) `;if(hx.shake)G.shake=Math.max(G.shake,7)}
   if(gc.style.transform!==tf.trim())gc.style.transform=tf.trim()}
@@ -1409,6 +1412,22 @@ function drawHex(){const hx=G.hx;if(!hx)return;const p=G.p;
   if(hx.freeze){g.fillStyle='rgba(160,220,255,.22)';g.fillRect(0,0,W,H);g.strokeStyle='rgba(220,245,255,.8)';g.lineWidth=3;g.beginPath();g.ellipse(p.x,p.y-4,22,28,0,0,TAU);g.stroke()}
   if(hx.blind){const k=Math.min(1,hx.blind*3);g.fillStyle=`rgba(0,0,0,${.97*k})`;g.fillRect(0,0,W,H);g.font='700 18px "Chakra Petch",sans-serif';g.textAlign='center';g.fillStyle='rgba(255,255,255,.55)';g.fillText('BLINDED · '+Math.ceil(hx.blind)+'s',W/2,H*.62)}
   const ks=Object.keys(hx).filter(k=>k!=='blind');if(ks.length){g.font='700 13px "Chakra Petch",sans-serif';g.textAlign='center';const s=ks.map(k=>HEXN[k]+' '+Math.ceil(hx[k])+'s').join(' · ');const tw=g.measureText(s).width+24;g.fillStyle='rgba(90,40,160,.85)';rr(W/2-tw/2,H-160,tw,24,12);g.fill();g.fillStyle='#fff';g.fillText(s,W/2,H-143)}}
+
+/* 1v1 balance: every weapon ends up in the same damage band, plus a dodge for everyone */
+const DCAP=75,DFLOOR=56;
+function duelGov(e,dm){const p=G.p,now=G.t,dist=Math.hypot(e.x-p.x,e.y-p.y);G.dlog=(G.dlog||[]).filter(x=>now-x.t<2.5);
+  if(G.hk==='direct')dm*=1.2;else if(dist>300)dm*=Math.max(.55,1-(dist-300)/650);
+  dm*=G.dBoost||1;const sum=G.dlog.reduce((a,x)=>a+x.d,0),allowed=DCAP*2.5;if(sum+dm>allowed){const room=Math.max(0,allowed-sum);dm=room+(dm-room)*.15}
+  G.dlog.push({t:now,d:dm});return dm}
+function duelBalance(dt){const e=G.rival,p=G.p;if(!e||D.st!=='fight')return;if(!G.maxR){G.maxR=Math.max(160,...S.weapon.abilities.map(ab=>abSt(ab).rng))}
+  if(Math.hypot(e.x-p.x,e.y-p.y)<=G.maxR+130&&!(D.opp&&D.opp.iv))G.eng=(G.eng||0)+dt;
+  if((G.eng||0)>2.5){const r=G.dealt/G.eng,tb=clamp(DFLOOR/Math.max(5,r),1,3);G.dBoost=(G.dBoost||1)+(tb-(G.dBoost||1))*Math.min(1,dt*1.2)}
+  if(G.dHeal>DHP*.25)G.dHeal=DHP*.25;
+  if(G.ddsh){const d=G.ddsh;d.t-=dt;p.x=clamp(p.x+d.vx*dt,20,W-20);p.y=clamp(p.y+d.vy*dt,90,H-30);if(Math.random()<.8)G.fx.push({k:'pt',x:p.x,y:p.y,vx:-d.vx*.1,vy:-d.vy*.1,life:.3,max:.3,c:'#9fd8ff',r:3});if(d.t<=0)G.ddsh=null}
+  if(G.dodge>0)G.dodge-=dt;if(G.dashCD>0)G.dashCD-=dt;const b=$('dashb');if(b)b.style.setProperty('--p',clamp((G.dashCD||0)/2.4,0,1).toFixed(3))}
+function duelDash(){if(!G||!G.duel||D.st!=='fight'||(G.dashCD||0)>0||(G.hx&&G.hx.freeze))return;const p=G.p;let mx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),my=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
+  if(joy){const jx=joy.x-joy.x0,jy=joy.y-joy.y0;if(Math.hypot(jx,jy)>6){mx=jx;my=jy}}let a=(mx||my)?Math.atan2(my,mx):p.face;G.ddsh={t:.17,vx:Math.cos(a)*700,vy:Math.sin(a)*700};G.dodge=.28;G.dashCD=2.4;SFX.shoot();G.fx.push({k:'ring',x:p.x,y:p.y,r:4,max:30,life:.25,max2:.25,c:'rgba(160,216,255,.8)'})}
+function dashBtn(){let b=$('dashb');if(!b){b=document.createElement('button');b.id='dashb';b.className='ab';b.setAttribute('aria-label','Dodge');b.innerHTML='<span class="gl" style="--c:#2f7fd8">»</span><b>Dodge</b><i class="k">⇧</i>';b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();duelDash()});$('game').appendChild(b)}b.classList.remove('hide')}
 
 /* ---------- render ---------- */
 function glowAt(x,y,r,c,a){g.globalAlpha=a;g.drawImage(glowTex(c),x-r,y-r,r*2,r*2);g.globalAlpha=1}
