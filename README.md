@@ -20,12 +20,8 @@ It prints your game's address, like `https://weaponizer.YOUR-NAME.workers.dev`. 
 
 To update the game later, replace `public/index.html` and run `npx wrangler deploy` again.
 
-## Optional: turn on the AI forge
+## The AI forge
 
-Without this, players get the free armory and the levels, and 1v1 works. The AI forge is hidden.
+The AI forge works straight away using Cloudflare's own AI models. Cloudflare gives a free amount of AI use every day; when it runs out, forging pauses until the next day.
 
-To turn it on, get an API key from https://console.anthropic.com, then run:
-
-    npx wrangler secret put ANTHROPIC_API_KEY
-
-and paste the key. Every forge anyone does on your site is billed to your key, so set a spending limit in the Anthropic console first.
+For the best weapons (Claude), add an Anthropic API key: in the Cloudflare dashboard open the weaponizer project › Settings › Variables and Secrets › Add, type Secret, name `ANTHROPIC_API_KEY`, and paste the key from https://console.anthropic.com. Every forge anyone does is then billed to that key, so set a spending limit in the Anthropic console first.

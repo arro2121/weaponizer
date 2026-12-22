@@ -32,12 +32,28 @@ export default {
       if (!/^[a-z0-9][a-z0-9_.-]{0,47}$/.test(room)) return new Response('Bad room name', { status: 400 });
       return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(req);
     }
-    if (url.pathname === '/api/status') return Response.json({ ai: !!env.ANTHROPIC_API_KEY });
+    if (url.pathname === '/api/status') return Response.json({ ai: !!(env.ANTHROPIC_API_KEY || env.AI), provider: env.ANTHROPIC_API_KEY ? 'claude' : env.AI ? 'cloudflare' : 'none' });
     if (url.pathname === '/api/claude' && req.method === 'POST') {
-      if (!env.ANTHROPIC_API_KEY) return Response.json({ error: 'AI forge is not set up' }, { status: 404 });
+      if (!env.ANTHROPIC_API_KEY && !env.AI) return Response.json({ error: 'AI forge is not set up' }, { status: 404 });
       let body; try { body = await req.json(); } catch { return Response.json({ error: 'Bad request' }, { status: 400 }); }
       const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 30000) : '';
       if (!prompt) return Response.json({ error: 'Empty prompt' }, { status: 400 });
+      if (!env.ANTHROPIC_API_KEY) {
+        // Free option: Cloudflare's own AI models (a daily free allowance, no key needed).
+        const models = [env.WAI_MODEL || '@cf/zai-org/glm-4.7-flash', '@cf/meta/llama-4-scout-17b-16e-instruct'];
+        for (const model of models) {
+          try {
+            const out = await env.AI.run(model, { messages: [{ role: 'user', content: prompt }], max_tokens: 8000 });
+            let text = '';
+            if (typeof out === 'string') text = out;
+            else if (out && typeof out.response === 'string') text = out.response;
+            else if (out && out.response && typeof out.response === 'object') text = JSON.stringify(out.response);
+            else if (out && out.choices && out.choices[0]) text = (out.choices[0].message && out.choices[0].message.content) || out.choices[0].text || '';
+            if (text) return Response.json({ text });
+          } catch (e) { /* try the next model */ }
+        }
+        return Response.json({ error: 'The AI forge is busy or out of free uses for today. Try again later.' }, { status: 502 });
+      }
       const r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
