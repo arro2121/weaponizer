@@ -252,7 +252,7 @@ function joinRoom(name){return new Promise((res,rej)=>{let ws=null,me=null,mine=
   setInterval(()=>{if(!dead&&ws&&ws.readyState===1&&Object.keys(mine).length)ws.send(JSON.stringify({t:'p',s:{hb:Date.now()%100000}}))},15000);
   connect()})}
 const room={join:joinRoom,presence:async()=>{},onPeers:()=>()=>{},peers:()=>[],connected:()=>true,onConnection:()=>()=>{}};
-async function ask(prompt){for(let i=0;i<2;i++){let r;try{r=await fetch('/api/claude',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:typeof prompt==='string'?prompt:JSON.stringify(prompt)})})}catch(e){if(i)throw{code:'rate_limited'};await new Promise(z=>setTimeout(z,1500));continue}if(r.ok){const j=await r.json();if(j.text)return j.text}if(r.status===429)throw{code:'free_limit'};if(r.status===502&&!i){await new Promise(z=>setTimeout(z,1500));continue}if(r.status===502)throw{code:'rate_limited'};throw{code:'upstream_error'}}throw{code:'rate_limited'}}
+async function ask(prompt){for(let i=0;i<2;i++){let r;try{r=await fetch('/api/claude',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:typeof prompt==='string'?prompt:JSON.stringify(prompt)})})}catch(e){if(i)throw{code:'rate_limited'};await new Promise(z=>setTimeout(z,1500));continue}if(r.ok){const j=await r.json();if(j.text)return j.text}let ej={};try{ej=await r.clone().json()}catch(e){}if(window.__dbg)console.log('forge error',r.status,ej);if(r.status===429||ej.error==='free_limit')throw{code:'free_limit'};if(ej.error==='bad_key'||ej.error==='no_credit')throw{code:ej.error};if(r.status===502&&!i){await new Promise(z=>setTimeout(z,1500));continue}if(r.status===502)throw{code:'rate_limited'};throw{code:'upstream_error'}}throw{code:'rate_limited'}}
 const sample=Object.assign(async(input,o)=>{const text=await ask(input);if(o&&o.onText)try{o.onText({text,delta:text})}catch(e){}return{text,truncated:false}},{
   json:async(input)=>{const t=await ask(input+'\n\nReply with only the JSON.');const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw{code:'upstream_error'};return JSON.parse(t.slice(a,b+1))},
   limits:async()=>({images:false,webSearch:false})});
@@ -576,7 +576,7 @@ async function forge(){
       $('busyt').textContent='Designing its moves';
       v=await sm.json(makePrompt(text,notes),{modelTier:'default'});w=normW(v,fb);if(v)FPEND={id,key:fcKey(text),v};
       if(v){const needAlt=typeof v.art_alt==='string'&&v.art_alt.length>8&&w.abilities.some(a=>a.spawn&&a.spawn.sprite==='alt');painting={main:P,alt:needAlt?paint(sm,v.art_alt.slice(0,700),text,'alt',false,'default',null):null}}else painting=null}
-  }catch(e){note=e&&e.code==='free_limit'?'Today’s free AI forging is used up, so this is a stand-in. Use the free armory, or add an Anthropic key in Cloudflare for unlimited forging.':e&&e.code==='rate_limited'?'The AI forge is busy right now, so this is a stand-in weapon built from your words. Try again in a moment.':'The AI forge couldn’t make this one, so this is a stand-in weapon built from your words.';painting=null}
+  }catch(e){note=e&&e.code==='bad_key'?'Your Anthropic key was rejected. In Cloudflare, re-add ANTHROPIC_API_KEY with the full key (starts with sk-ant-, no spaces). This is a stand-in for now.':e&&e.code==='no_credit'?'Your Anthropic account has no credit yet. Add credit under Billing at platform.claude.com, then forge again. This is a stand-in for now.':note=e&&e.code==='free_limit'?'Today’s free AI forging is used up, so this is a stand-in. Use the free armory, or add an Anthropic key in Cloudflare for unlimited forging.':e&&e.code==='rate_limited'?'The AI forge is busy right now, so this is a stand-in weapon built from your words. Try again in a moment.':'The AI forge couldn’t make this one, so this is a stand-in weapon built from your words.';painting=null}
   if(id!==forgeId)return;
   if(!w){w=fb;if(!note)note='The AI forge isn’t available here, so this is a stand-in weapon built from your words.'}
   let c=null;try{c=await svgToCanvas(fallbackSvg(text,w,fb.tk))}catch(e){}
@@ -1275,7 +1275,7 @@ $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-act]');i
 
 /* ---------- 1v1 online duel ---------- */
 let ROOMP=null;function getRoom(){if(!ROOMP)ROOMP=(async()=>{try{return window.claude&&window.claude.use?await window.claude.use('room'):null}catch(e){return null}})();return ROOMP}
-const WZVER='12-22h';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
+const WZVER='12-22j';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
 const DHP=1000,BLUE='#3aa0ff',RED='#ff4a4a';
 const D={nr:null,code:'',role:'',opp:null,unsub:null,lastGo:0,st:'idle',sendT:0,atkN:0,rematch:false,round:0,match:0,myW:0,opW:0,lastOppAtk:0,fx:[],saveHp:0,saveMax:0,result:'',img:null,imgH:'',ici:0,icT:0,rimg:{},rso:null,rURL:'',rH:'',koSent:0,buf:[],imm:[],def:[],ready:false,psig:'',swap:false};
 /* coordinates are sent in the host's frame; the guest sees the arena turned round so each player starts at the bottom */
