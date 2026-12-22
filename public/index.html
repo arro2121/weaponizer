@@ -252,7 +252,7 @@ function joinRoom(name){return new Promise((res,rej)=>{let ws=null,me=null,mine=
   setInterval(()=>{if(!dead&&ws&&ws.readyState===1&&Object.keys(mine).length)ws.send(JSON.stringify({t:'p',s:{hb:Date.now()%100000}}))},15000);
   connect()})}
 const room={join:joinRoom,presence:async()=>{},onPeers:()=>()=>{},peers:()=>[],connected:()=>true,onConnection:()=>()=>{}};
-async function ask(prompt){const r=await fetch('/api/claude',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:typeof prompt==='string'?prompt:JSON.stringify(prompt)})});if(r.status===502)throw{code:'rate_limited'};if(!r.ok)throw{code:'upstream_error'};return(await r.json()).text||''}
+async function ask(prompt){for(let i=0;i<2;i++){let r;try{r=await fetch('/api/claude',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:typeof prompt==='string'?prompt:JSON.stringify(prompt)})})}catch(e){if(i)throw{code:'rate_limited'};await new Promise(z=>setTimeout(z,1500));continue}if(r.ok){const j=await r.json();if(j.text)return j.text}if(r.status===429)throw{code:'free_limit'};if(r.status===502&&!i){await new Promise(z=>setTimeout(z,1500));continue}if(r.status===502)throw{code:'rate_limited'};throw{code:'upstream_error'}}throw{code:'rate_limited'}}
 const sample=Object.assign(async(input,o)=>{const text=await ask(input);if(o&&o.onText)try{o.onText({text,delta:text})}catch(e){}return{text,truncated:false}},{
   json:async(input)=>{const t=await ask(input+'\n\nReply with only the JSON.');const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw{code:'upstream_error'};return JSON.parse(t.slice(a,b+1))},
   limits:async()=>({images:false,webSearch:false})});
@@ -576,7 +576,7 @@ async function forge(){
       $('busyt').textContent='Designing its moves';
       v=await sm.json(makePrompt(text,notes),{modelTier:'default'});w=normW(v,fb);if(v)FPEND={id,key:fcKey(text),v};
       if(v){const needAlt=typeof v.art_alt==='string'&&v.art_alt.length>8&&w.abilities.some(a=>a.spawn&&a.spawn.sprite==='alt');painting={main:P,alt:needAlt?paint(sm,v.art_alt.slice(0,700),text,'alt',false,'default',null):null}}else painting=null}
-  }catch(e){note=e&&e.code==='rate_limited'?'The AI forge is busy right now, so this is a stand-in weapon built from your words.':'The AI forge couldn’t make this one, so this is a stand-in weapon built from your words.';painting=null}
+  }catch(e){note=e&&e.code==='free_limit'?'Today’s free AI forging is used up, so this is a stand-in. Use the free armory, or add an Anthropic key in Cloudflare for unlimited forging.':e&&e.code==='rate_limited'?'The AI forge is busy right now, so this is a stand-in weapon built from your words. Try again in a moment.':'The AI forge couldn’t make this one, so this is a stand-in weapon built from your words.';painting=null}
   if(id!==forgeId)return;
   if(!w){w=fb;if(!note)note='The AI forge isn’t available here, so this is a stand-in weapon built from your words.'}
   let c=null;try{c=await svgToCanvas(fallbackSvg(text,w,fb.tk))}catch(e){}
