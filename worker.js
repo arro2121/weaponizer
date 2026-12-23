@@ -39,6 +39,33 @@ async function pollAsk(prompt) {
     return (await r.text()) || null;
   } catch (e) { return null; }
 }
+// Free picture making: Cloudflare's image models first (inside the free daily allowance), then Pollinations (no key).
+const b64bytes = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+async function freeImage(env, prompt, seed) {
+  if (env.AI) {
+    try {
+      const form = new FormData(); form.append('prompt', prompt); form.append('width', '512'); form.append('height', '512'); form.append('seed', String(seed));
+      const fr = new Response(form);
+      const out = await env.AI.run('@cf/black-forest-labs/flux-2-klein-4b', { multipart: { body: fr.body, contentType: fr.headers.get('content-type') } });
+      if (out && out.image) return { bytes: b64bytes(out.image), type: 'image/jpeg' };
+    } catch (e) { if (/allocation|4006|neurons/i.test(String(e && e.message))) env.__imgLimit = true; }
+    if (!env.__imgLimit) try {
+      const out = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt, steps: 4, seed });
+      if (out && out.image) return { bytes: b64bytes(out.image), type: 'image/jpeg' };
+    } catch (e) {}
+  }
+  for (let i = 0; i < 2; i++) {
+    try {
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 30000);
+      const r = await fetch('https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) + '?width=512&height=512&nologo=true&private=true&referrer=weaponizer&seed=' + seed, { signal: ctl.signal });
+      clearTimeout(to);
+      const ct = r.headers.get('content-type') || '';
+      if (r.ok && ct.startsWith('image/')) return { bytes: new Uint8Array(await r.arrayBuffer()), type: ct };
+    } catch (e) {}
+    await sleep(2500);
+  }
+  return null;
+}
 async function freeAsk(env, prompt, maxTok) {
   if (!env.AI) return { code: 'busy', detail: 'no AI binding' };
   // Small ~3B model first (IBM Granite micro): about 4 neurons a forge, so the free 10,000/day lasts for hundreds of forges.
@@ -96,6 +123,19 @@ export default {
       if (!w2.text) { const pt = await pollAsk(prompt); if (pt && pt.trim()) w2 = { text: pt }; }
       if (w2.text) { try { await caches.default.put(ck, new Response(w2.text, { headers: { 'cache-control': 'public, max-age=2592000' } })); } catch (e) {} return Response.json({ text: w2.text }); }
       return Response.json({ error: w2.code, detail: w2.detail }, { status: w2.code === 'free_limit' ? 429 : 502 });
+    }
+    if (url.pathname === '/api/img' && req.method === 'POST') {
+      let body = {}; try { body = await req.json(); } catch (e) {}
+      const prompt = String(body.prompt || '').replace(/\s+/g, ' ').slice(0, 500);
+      if (prompt.length < 3) return Response.json({ error: 'empty' }, { status: 400 });
+      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('img1|' + prompt)))].map(b => b.toString(16).padStart(2, '0')).join('');
+      const ck = new Request('https://cache.weaponizer/img/' + hash);
+      try { const hit = await caches.default.match(ck); if (hit) return hit; } catch (e) {}
+      const img = await freeImage(env, prompt, parseInt(hash.slice(0, 6), 16) % 100000);
+      if (!img) return Response.json({ error: 'busy' }, { status: 503 });
+      const res = new Response(img.bytes, { headers: { 'content-type': img.type, 'cache-control': 'public, max-age=2592000' } });
+      try { await caches.default.put(ck, res.clone()); } catch (e) {}
+      return res;
     }
     if (url.pathname === '/api/claude') return Response.json({ error: 'off' }, { status: 410 });
     return env.ASSETS.fetch(req);
