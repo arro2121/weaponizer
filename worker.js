@@ -28,7 +28,8 @@ export class Room {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function freeAsk(env, prompt, maxTok) {
   if (!env.AI) return { code: 'busy', detail: 'no AI binding' };
-  const models = [env.WAI_MODEL, '@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/zai-org/glm-4.7-flash'].filter(Boolean);
+  // Small 3B model first: about 10 neurons a forge, so the free 10,000/day lasts for hundreds of forges.
+  const models = [env.WAI_MODEL, '@cf/meta/llama-3.2-3b-instruct', '@cf/meta/llama-3.2-1b-instruct'].filter(Boolean);
   const pick = out => {
     if (typeof out === 'string') return out;
     if (!out) return '';
@@ -43,7 +44,7 @@ async function freeAsk(env, prompt, maxTok) {
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const out = await env.AI.run(model, { messages: [{ role: 'user', content: prompt }], max_tokens: maxTok || 6000, temperature: 0.6 });
+        const out = await env.AI.run(model, { messages: [{ role: 'user', content: prompt }], max_tokens: maxTok || 500, temperature: 0.5 });
         const text = pick(out);
         if (text && text.trim()) return { text };
         detail = 'empty reply from ' + model; break;
@@ -74,8 +75,12 @@ export default {
       let body = {}; try { body = await req.json(); } catch (e) {}
       const prompt = String(body.prompt || '').slice(0, 6000);
       if (!prompt) return Response.json({ error: 'empty' }, { status: 400 });
-      const w2 = await freeAsk(env, prompt, 1400);
-      if (w2.text) return Response.json({ text: w2.text });
+      // Same description again = saved answer, no AI used.
+      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(prompt)))].map(b => b.toString(16).padStart(2, '0')).join('');
+      const ck = new Request('https://cache.weaponizer/smart/' + hash);
+      try { const hit = await caches.default.match(ck); if (hit) return Response.json({ text: await hit.text(), cached: true }); } catch (e) {}
+      const w2 = await freeAsk(env, prompt, 700);
+      if (w2.text) { try { await caches.default.put(ck, new Response(w2.text, { headers: { 'cache-control': 'public, max-age=2592000' } })); } catch (e) {} return Response.json({ text: w2.text }); }
       return Response.json({ error: w2.code, detail: w2.detail }, { status: w2.code === 'free_limit' ? 429 : 502 });
     }
     if (url.pathname === '/api/claude') return Response.json({ error: 'off' }, { status: 410 });
