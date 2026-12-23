@@ -26,6 +26,19 @@ export class Room {
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Backup free AI with no key (Pollinations). Used when Cloudflare's daily free allowance is used up.
+async function pollAsk(prompt) {
+  try {
+    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25000);
+    const r = await fetch('https://text.pollinations.ai/openai', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'openai', messages: [{ role: 'user', content: prompt }], referrer: 'weaponizer', private: true }) });
+    clearTimeout(to);
+    if (!r.ok) return null;
+    const ct = r.headers.get('content-type') || '';
+    if (ct.includes('json')) { const j = await r.json(); const c = j.choices && j.choices[0]; return (c && c.message && c.message.content) || null; }
+    return (await r.text()) || null;
+  } catch (e) { return null; }
+}
 async function freeAsk(env, prompt, maxTok) {
   if (!env.AI) return { code: 'busy', detail: 'no AI binding' };
   // Small ~3B model first (IBM Granite micro): about 4 neurons a forge, so the free 10,000/day lasts for hundreds of forges.
@@ -79,7 +92,8 @@ export default {
       const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(prompt)))].map(b => b.toString(16).padStart(2, '0')).join('');
       const ck = new Request('https://cache.weaponizer/smart/' + hash);
       try { const hit = await caches.default.match(ck); if (hit) return Response.json({ text: await hit.text(), cached: true }); } catch (e) {}
-      const w2 = await freeAsk(env, prompt, 700);
+      let w2 = await freeAsk(env, prompt, 700);
+      if (!w2.text) { const pt = await pollAsk(prompt); if (pt && pt.trim()) w2 = { text: pt }; }
       if (w2.text) { try { await caches.default.put(ck, new Response(w2.text, { headers: { 'cache-control': 'public, max-age=2592000' } })); } catch (e) {} return Response.json({ text: w2.text }); }
       return Response.json({ error: w2.code, detail: w2.detail }, { status: w2.code === 'free_limit' ? 429 : 502 });
     }
