@@ -131,10 +131,13 @@ export default {
       const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('img1|' + prompt)))].map(b => b.toString(16).padStart(2, '0')).join('');
       const ck = new Request('https://cache.weaponizer/img/' + hash);
       try { const hit = await caches.default.match(ck); if (hit) return hit; } catch (e) {}
+      // Shared picture library: once anyone's item is painted, everyone gets it for free.
+      if (env.PICS) { try { const got = await env.PICS.getWithMetadata(hash, { type: 'arrayBuffer' }); if (got && got.value) { const res = new Response(got.value, { headers: { 'content-type': (got.metadata && got.metadata.type) || 'image/jpeg', 'cache-control': 'public, max-age=2592000', 'x-wz': 'library' } }); try { await caches.default.put(ck, res.clone()); } catch (e) {} return res; } } catch (e) {} }
       const img = await freeImage(env, prompt, parseInt(hash.slice(0, 6), 16) % 100000);
       if (!img) return Response.json({ error: 'busy' }, { status: 503 });
       const res = new Response(img.bytes, { headers: { 'content-type': img.type, 'cache-control': 'public, max-age=2592000' } });
       try { await caches.default.put(ck, res.clone()); } catch (e) {}
+      if (env.PICS) { try { await env.PICS.put(hash, img.bytes, { metadata: { type: img.type } }); } catch (e) {} }
       return res;
     }
     if (url.pathname === '/api/claude') return Response.json({ error: 'off' }, { status: 410 });

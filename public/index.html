@@ -70,7 +70,7 @@ h1{margin:0;font:700 clamp(32px,10vw,50px)/1 "Chakra Petch",sans-serif;backgroun
   <div id="drawarea">
    <div class="next panel" id="next"></div>
    <div class="ask panel">
-    <div class="mode" id="mode" role="group" aria-label="Forge mode"><button data-m="armory">Forge</button><button data-m="smart">🧠 AI forge</button><button data-m="ai">AI painter</button></div>
+    <div class="mode" id="mode" role="group" aria-label="Forge mode"><button data-m="armory">Forge</button><button data-m="smart">🧠 AI forge</button><button data-m="ai">AI painter</button></div><button id="paintt" class="sg" style="margin:6px 0 0;font-size:12px;padding:4px 10px">🎨 Painted pictures: on</button>
     <p class="mnote" id="mnote"></p>
     <label for="desc">Describe your weapon</label>
     <textarea id="desc" maxlength="600" rows="3" placeholder="A frozen strawberry that shoots ice seeds" autocomplete="off"></textarea>
@@ -301,6 +301,8 @@ desc.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDe
 window.__modeUI=()=>{const b=document.querySelector('#mode [data-m=ai]');if(b)b.style.display=window.__noAI?'none':'';const sb=document.querySelector('#mode [data-m=smart]');if(sb)sb.style.display=window.__smart?'':'none';if(window.__noAI&&S.mode==='ai')setMode(window.__smart?'smart':'armory',true);else if(window.__smart&&window.__wantSmart&&S.mode==='armory')setMode('smart',true)};
 function setMode(m,keep){if(m==='ai'&&window.__noAI)m='armory';if(m==='smart'&&!smartOK0())m='armory';S.mode=m;if(!keep)try{save()}catch(e){}const ai=m==='ai';document.querySelectorAll('#mode button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));$('research').parentElement.classList.toggle('hide',!ai);$('mnote').textContent=m==='smart'?'The AI reads every word you type: looks, colours, size, clothes, how it moves and what it does to the other player. Then it builds and animates it. Free, takes a few seconds.':ai?'Make anything at all. Uses your Claude usage and takes a little longer.':'Free and instant: '+(ARM.length+DBX.count).toLocaleString()+' weapons, powers, animals, vehicles and things built in, and '+DBX.combos().toLocaleString()+'+ mixes like “frozen golden T-rex”. Type anything: the database builds it instantly, and a quick AI only reads your words if it doesn’t know them.';
   $('sugg').innerHTML=ai?shuffle(SUGG.slice()).slice(0,6).map(s=>`<button class="sg">${esc(s)}</button>`).join(''):'<button class="sg arm" data-k="__roll">🎲 Surprise me</button>'+shuffle(DBX.names().slice()).slice(0,8).map(k=>`<button class="sg arm" data-k="${esc(k)}">${esc(DBX.titled(k))}</button>`).join('')+ARM.map(a=>`<button class="sg arm" data-k="${esc(a.k[0])}">${esc(a.v.name)}</button>`).join('');$('dhint').textContent=m==='smart'?'Be as specific as you like, e.g. a giant purple bear with horns that freezes people.':ai?'Anything you can imagine. The AI builds it and decides how it fights.':'Type a name or what it is, like a hose or a war axe.';$('desc').placeholder=m==='smart'?'A tiny red dragon with gold wings that sneezes fire':ai?'A frozen strawberry that shoots ice seeds':'Thor’s hammer, a katana, a freeze ray…'}
+function paintUI(){const b=$('paintt');if(!b)return;const ok=window.__standalone?!!window.__smart:!!window.claude;b.style.display=ok?'':'none';b.textContent='🎨 Painted pictures: '+(S.paintOn===false?'off (drawn, with walking legs)':'on');}
+$('paintt')&&($('paintt').onclick=()=>{S.paintOn=S.paintOn===false?true:false;save();paintUI()});setTimeout(paintUI,1500);
 $('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)});
 $('sugg').addEventListener('click',e=>{const b=e.target.closest('.sg');if(!b)return;desc.value=b.dataset.k==='__roll'?DBX.roll():(b.dataset.k||b.textContent);updCount();if(b.dataset.k){ac();forge()}});
 $('idea').onclick=()=>{desc.value=S.mode==='ai'?pick(SUGG):DBX.roll();updCount()};
@@ -1443,7 +1445,7 @@ async function armoryForge(text){const id=++forgeId;$('paintl').classList.add('h
   if(id!==forgeId)return;if(!c){c=mk(256,256);const x=c.getContext('2d');x.fillStyle=w.colors[0];x.beginPath();x.arc(128,128,100,0,TAU);x.fill()}
   if(!a)w.facing=fb.facing;w.desc=text;w.sources=[];w.painting=false;raw=cropCanvas(c);rawURL=raw.toDataURL('image/png');raw2=c2?cropCanvas(c2):null;raw2URL=raw2?raw2.toDataURL('image/png'):'';
   if(a&&a.smart&&a.v.power_note)w.powerNote=a.v.power_note;if(a&&a.smart&&a.v.flavor)w.flavor=a.v.flavor;if(snote)note=snote;
-  if(S.mode==='smart'&&a&&a.smart)w.painted=0;S.weapon=w;buildSprites();save();SFX.forge();showCard(note);if(S.mode==='smart'&&a&&a.smart)paintLater(id,a.look||text,w.form,note)}
+  const canPaint=a&&S.paintOn!==false&&(window.__standalone?!!window.__smart:!!(window.claude));if(canPaint)w.painted=0;S.weapon=w;buildSprites();save();SFX.forge();showCard(note);if(canPaint)paintLater(id,(a.look||text).toLowerCase().replace(/\s+/g,' ').trim(),w.form,note)}
 function paintWatch(id,w,pt){const lab=$('paintl');lab.classList.remove('hide');const tk=setInterval(()=>{if(id!==forgeId){clearInterval(tk);return}const pc=Math.min(97,Math.round(pt.main.n/4500*100));lab.textContent='Painting the real picture · '+pc+'%';$('fightb').textContent='Painting · '+pc+'%'},300);
   Promise.all([pt.main.p,pt.alt]).then(async([c,c2])=>{clearInterval(tk);if(id!==forgeId||S.weapon!==w)return;lab.classList.add('hide');w.painting=false;setFight();
     if(!c){$('wnote').textContent='The AI couldn’t paint this one, so it kept a stand-in picture.';if(!c2)return}
@@ -2139,7 +2141,7 @@ $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-act]');i
 
 /* ---------- 1v1 online duel ---------- */
 let ROOMP=null;function getRoom(){if(!ROOMP)ROOMP=(async()=>{try{return window.claude&&window.claude.use?await window.claude.use('room'):null}catch(e){return null}})();return ROOMP}
-const WZVER='12-23p';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
+const WZVER='12-23q';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
 const DHP=1000,BLUE='#3aa0ff',RED='#ff4a4a';
 const D={nr:null,code:'',role:'',opp:null,unsub:null,lastGo:0,st:'idle',sendT:0,atkN:0,rematch:false,round:0,match:0,myW:0,opW:0,lastOppAtk:0,fx:[],saveHp:0,saveMax:0,result:'',img:null,imgH:'',ici:0,icT:0,rimg:{},rso:null,rURL:'',rH:'',koSent:0,buf:[],imm:[],def:[],ready:false,psig:'',swap:false};
 /* coordinates are sent in the host's frame; the guest sees the arena turned round so each player starts at the bottom */
@@ -2921,11 +2923,13 @@ async function paintLater(id,look,form,note){const prompt=paintPrompt(look,form)
   if(!c){if(pn)pn.textContent=(base?base+' ':'')+'(The picture AI is busy, so this one uses the built-in drawing.)';return}
   try{const cr=cropCanvas(c);if(!url)paintCachePut(prompt,cr.toDataURL('image/png'));raw=cr;rawURL=raw.toDataURL('image/png');S.weapon.painted=1;buildSprites();save();showCard((base?base+' ':'')+'🎨 Painted by the free picture AI.')}catch(e){}}
 /* animate a painted picture: breathing, a walking stride in the lower body, lunges and hit flinches */
-function drawPuppet(g,img,x,y,px,left,st){if(!img||!img.width)return;const t=st.t||0,mv=st.moving,ph=st.ph||0,u=st.atkU==null?9:st.atkU,lun=Math.max(u<1?Math.sin(Math.min(1,u*1.6)*Math.PI*.5)*(1-Math.max(0,u-.45)/.55):0,st.bite?Math.sin(Math.min(1,st.bite)*Math.PI):0),hurt=st.hurt||0;
+function drawPuppet(g,img,x,y,px,left,st){if(!img||!img.width)return;const L0=Math.max((st.atkU!=null&&st.atkU<1)?Math.sin(Math.min(1,st.atkU*1.6)*Math.PI*.5)*(1-Math.max(0,st.atkU-.45)/.55):0,st.bite?Math.sin(Math.min(1,st.bite)*Math.PI):0);
+  if(L0>.2&&!st.ghost){for(let i=2;i>=1;i--){g.save();g.globalAlpha=.18*L0/i;drawPuppet(g,img,x-(left?-1:1)*i*px*.09*L0,y,px,left,Object.assign({},st,{ghost:1}));g.restore()}}const t=st.t||0,mv=st.moving,ph=st.ph||0,u=st.atkU==null?9:st.atkU,lun=Math.max(u<1?Math.sin(Math.min(1,u*1.6)*Math.PI*.5)*(1-Math.max(0,u-.45)/.55):0,st.bite?Math.sin(Math.min(1,st.bite)*Math.PI):0),hurt=st.hurt||0;
   const H=px,Wd=img.width/img.height*px,iw=img.width,ih=img.height;g.save();g.translate(x,y);if(left)g.scale(-1,1);
-  g.fillStyle='rgba(0,0,0,.24)';g.beginPath();g.ellipse(lun*Wd*.1,1,Wd*.36*(1-.12*lun),Math.max(3,H*.045),0,0,TAU);g.fill();
+  if(st.moving&&!st.ghost){const k=(t*7)%1;g.fillStyle='rgba(200,190,170,'+(.28*(1-k))+')';g.beginPath();g.arc(-Wd*.3-k*Wd*.25,-2-k*6,3+k*7,0,TAU);g.fill()}
+  if(!st.ghost)g.fillStyle='rgba(0,0,0,.24)';else g.fillStyle='rgba(0,0,0,0)';g.beginPath();g.ellipse(lun*Wd*.1,1,Wd*.36*(1-.12*lun),Math.max(3,H*.045),0,0,TAU);g.fill();
   const bob=mv?-Math.abs(Math.sin(ph))*H*.05:Math.sin(t*2.2)*H*.008,br=1+Math.sin(t*2.4)*.018;
-  g.translate(lun*Wd*.2-hurt*Wd*.08+(hurt?Math.sin(t*60)*H*.015*hurt:0),bob);g.rotate((mv?Math.sin(ph)*.05:Math.sin(t*1.1)*.012)+lun*.08-hurt*.14);g.scale(1+lun*.12,(1-lun*.07)*br);
+  g.translate(lun*Wd*.2-hurt*Wd*.08+(hurt?Math.sin(t*60)*H*.015*hurt:0),bob);const land=mv?Math.max(0,Math.cos(ph*2))*.05:0;g.rotate((mv?.07+Math.sin(ph)*.04:Math.sin(t*1.1)*.012)+lun*.1-hurt*.16);g.scale((1+lun*.14)*(1+land*.6),(1-lun*.08)*br*(1-land));
   const sp=.66,dh=H*(1-sp);
   const parts=()=>{g.drawImage(img,0,0,iw,ih*sp+1,-Wd/2,-H,Wd,H*sp+1);for(const[k,x0]of[[0,0],[1,.5]]){const sw=mv?Math.sin(ph+k*Math.PI)*.42:lun*(k?.3:-.2);g.save();g.translate(-Wd/2+Wd*x0+Wd*.25,-dh);g.transform(1,0,sw,1,0,0);g.drawImage(img,iw*x0,ih*sp,iw*.5+1,ih*(1-sp),-Wd*.25,0,Wd*.5+1,dh+.5);g.restore()}};
   parts();if(hurt>.05){g.globalCompositeOperation='lighter';g.globalAlpha=hurt*.55;parts();g.globalCompositeOperation='source-over';g.globalAlpha=1}

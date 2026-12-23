@@ -16,3 +16,7 @@ new_sqlite_classes = ["Room"]
 
 [ai]
 binding = "AI"
+
+[[kv_namespaces]]
+binding = "PICS"
+id = "411d825e0e814509b27c5b6b4446175c"
