@@ -1387,7 +1387,7 @@ async function smartAsk0(text){if(!smartOK())return null;
   catch(e){return null}finally{clearTimeout(to)}}
 function smartMerge(text,o){const kind=DBX.kinds.includes(o.kind)?o.kind:null,thing=String(o.thing||'').slice(0,40),look=String(o.look||'').replace(/[^a-zA-Z0-9 ,'-]/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
   const hit=DBX.find(text);let a=null;
-  for(const cand of [look,text.replace(/\s+(that|which|who|so)\s+.*$/i,'')].filter(Boolean)){if(a)break;try{let look=cand;let la=DBX.build(look,{element:o.element,colors:o.colors});if(la&&la.v&&!la.v.rig){const l2=look.replace(/\b(rubber|toy|plush|stuffed|inflatable|plastic|wooden|squeaky|cardboard|paper|clockwork|wind-up|origami|balloon)\b/gi,' ').replace(/\s+/g,' ').trim();if(l2&&l2!==look){const lb=DBX.build(l2,{element:o.element,colors:o.colors});if(lb&&lb.v&&lb.v.rig)la=lb}}const lh=DBX.find(look);if(la&&la.v&&(la.v.rig||lh))a=la}catch(e){}}
+  const cands=[look,text.replace(/\s+(that|which|who|so)\s+.*$/i,'')].filter(Boolean);for(const pass of[1,2])for(const cand of cands){if(a)break;try{let look=cand;let la=DBX.build(look,{element:o.element,colors:o.colors});if(la&&la.v&&!la.v.rig){const l2=look.replace(/\b(rubber|toy|plush|stuffed|inflatable|plastic|wooden|squeaky|cardboard|paper|clockwork|wind-up|origami|balloon)\b/gi,' ').replace(/\s+/g,' ').trim();if(l2&&l2!==look){const lb=DBX.build(l2,{element:o.element,colors:o.colors});if(lb&&lb.v&&lb.v.rig)la=lb}}const lh=DBX.find(look);if(la&&la.v&&(la.v.rig||(pass===2&&lh)))a=la}catch(e){}}
   if(!a)a=DBX.build(hit?text:(thing?thing+' '+text:text),{kind:hit?null:kind,element:o.element,colors:o.colors});
   try{RIG.tune(a,look+' '+text)}catch(e){}
   if(a.v.rig&&/^(pounce|charge|stomp|punch|kick|peck|strike|spin|dance|float)$/.test(o.anim))a.v.rig.anim=o.anim;
@@ -2139,7 +2139,7 @@ $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-act]');i
 
 /* ---------- 1v1 online duel ---------- */
 let ROOMP=null;function getRoom(){if(!ROOMP)ROOMP=(async()=>{try{return window.claude&&window.claude.use?await window.claude.use('room'):null}catch(e){return null}})();return ROOMP}
-const WZVER='12-23n';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
+const WZVER='12-23p';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
 const DHP=1000,BLUE='#3aa0ff',RED='#ff4a4a';
 const D={nr:null,code:'',role:'',opp:null,unsub:null,lastGo:0,st:'idle',sendT:0,atkN:0,rematch:false,round:0,match:0,myW:0,opW:0,lastOppAtk:0,fx:[],saveHp:0,saveMax:0,result:'',img:null,imgH:'',ici:0,icT:0,rimg:{},rso:null,rURL:'',rH:'',koSent:0,buf:[],imm:[],def:[],ready:false,psig:'',swap:false};
 /* coordinates are sent in the host's frame; the guest sees the arena turned round so each player starts at the bottom */
@@ -2909,7 +2909,7 @@ function knockWhite(c){const w=c.width,h=c.height,x=c.getContext('2d'),d=x.getIm
   for(let k=0;k<w*h;k++){if(p[k*4+3]===0)continue;const X=k%w,Y=(k/w)|0;let edge=0;if(X>0&&p[(k-1)*4+3]===0)edge++;if(X<w-1&&p[(k+1)*4+3]===0)edge++;if(Y>0&&p[(k-w)*4+3]===0)edge++;if(Y<h-1&&p[(k+w)*4+3]===0)edge++;if(edge){const r=p[k*4],g=p[k*4+1],b=p[k*4+2],wh=Math.min(r,g,b)/255;p[k*4+3]=Math.round(255*Math.max(.35,1-wh*.7))}}
   x.putImageData(d,0,0);let solid=0;for(let k=3;k<p.length;k+=4)if(p[k]>40)solid++;return solid/(w*h)}
 async function paintFetch(prompt){
-  if(window.__standalone){const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),60000);try{const r=await fetch('/api/img',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt}),signal:ctl.signal});clearTimeout(to);if(!r.ok)return null;const bl=await r.blob();if(!/^image\//.test(bl.type))return null;return URL.createObjectURL(bl)}catch(e){return null}}
+  if(window.__standalone){const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),60000);try{const r=await fetch('/api/img',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt}),signal:ctl.signal});clearTimeout(to);if(r.ok){const bl=await r.blob();if(/^image\//.test(bl.type))return URL.createObjectURL(bl)}}catch(e){}}
   const seed=[...prompt].reduce((s,ch)=>s*31+ch.charCodeAt(0)>>>0,7)%100000;return 'https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+'?width=512&height=512&nologo=true&private=true&referrer=weaponizer&seed='+seed}
 function loadImg(u){return new Promise(res=>{if(!u)return res(null);const im=new Image();im.crossOrigin='anonymous';const to=setTimeout(()=>res(null),60000);im.onload=()=>{clearTimeout(to);res(im)};im.onerror=()=>{clearTimeout(to);res(null)};im.src=u})}
 const PAINTK='wz_paint_v1';function paintCacheGet(k){try{return(JSON.parse(localStorage.getItem(PAINTK)||'{}'))[k]||null}catch(e){return null}}
