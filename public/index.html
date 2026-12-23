@@ -2141,7 +2141,7 @@ $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-act]');i
 
 /* ---------- 1v1 online duel ---------- */
 let ROOMP=null;function getRoom(){if(!ROOMP)ROOMP=(async()=>{try{return window.claude&&window.claude.use?await window.claude.use('room'):null}catch(e){return null}})();return ROOMP}
-const WZVER='12-23s';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
+const WZVER='12-23t';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
 const DHP=1000,BLUE='#3aa0ff',RED='#ff4a4a';
 const D={nr:null,code:'',role:'',opp:null,unsub:null,lastGo:0,st:'idle',sendT:0,atkN:0,rematch:false,round:0,match:0,myW:0,opW:0,lastOppAtk:0,fx:[],saveHp:0,saveMax:0,result:'',img:null,imgH:'',ici:0,icT:0,rimg:{},rso:null,rURL:'',rH:'',koSent:0,buf:[],imm:[],def:[],ready:false,psig:'',swap:false};
 /* coordinates are sent in the host's frame; the guest sees the arena turned round so each player starts at the bottom */
@@ -2914,11 +2914,11 @@ async function paintFetch(prompt){
   if(window.__standalone){const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),60000);try{const r=await fetch('/api/img',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt}),signal:ctl.signal});clearTimeout(to);if(r.ok){const bl=await r.blob();paintFetch.src=r.headers.get('x-src')||'';if(/^image\//.test(bl.type))return URL.createObjectURL(bl)}}catch(e){}}paintFetch.src='pollinations';
   const seed=[...prompt].reduce((s,ch)=>s*31+ch.charCodeAt(0)>>>0,7)%100000;return 'https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+'?width=512&height=512&nologo=true&private=true&referrer=weaponizer&seed='+seed}
 function loadImg(u){return new Promise(res=>{if(!u)return res(null);const im=new Image();im.crossOrigin='anonymous';const to=setTimeout(()=>res(null),60000);im.onload=()=>{clearTimeout(to);res(im)};im.onerror=()=>{clearTimeout(to);res(null)};im.src=u})}
-const PAINTK='wz_paint_v3';function paintCacheGet(k){try{return(JSON.parse(localStorage.getItem(PAINTK)||'{}'))[k]||null}catch(e){return null}}
+const PAINTK='wz_paint_v4';function paintCacheGet(k){try{return(JSON.parse(localStorage.getItem(PAINTK)||'{}'))[k]||null}catch(e){return null}}
 function paintCachePut(k,u){try{let o=JSON.parse(localStorage.getItem(PAINTK)||'{}');o[k]=u;const ks=Object.keys(o);while(ks.length>12)delete o[ks.shift()];localStorage.setItem(PAINTK,JSON.stringify(o))}catch(e){}}
 async function paintLater(id,look,form,note,kind){const prompt=paintPrompt(look,form,kind);let url=paintCacheGet(prompt);
   const pn=$('wnote');const base=note||'';if(pn)pn.textContent=(base?base+' ':'')+'🎨 Painting a detailed picture…';
-  let c=null;try{if(url){c=await imgCanvas(url)}else{const src=await paintFetch(prompt);const im=await loadImg(src);if(im){c=mk(512,512);const cx2=c.getContext('2d');cx2.drawImage(im,0,0,512,512);if(paintFetch.src==='pollinations'||/pollinations/.test(String(src))){cx2.fillStyle='#ffffff';cx2.fillRect(300,462,212,50)}const cov=knockWhite(c);if(cov<.03||cov>.85)c=null}}}catch(e){c=null}
+  let c=null;try{if(url){c=await imgCanvas(url)}else{const src=await paintFetch(prompt);const im=await loadImg(src);if(im&&Math.abs(im.naturalWidth-512)<=8&&Math.abs(im.naturalHeight-512)<=8){c=mk(512,512);const cx2=c.getContext('2d');cx2.drawImage(im,0,0,512,512);if(paintFetch.src==='pollinations'||/pollinations/.test(String(src))){cx2.fillStyle='#ffffff';cx2.fillRect(300,462,212,50)}const cov=knockWhite(c);if(cov<.03||cov>.85)c=null}}}catch(e){c=null}
   if(id!==forgeId||!S.weapon)return;
   if(!c){if(pn)pn.textContent=(base?base+' ':'')+'(The picture AI is busy, so this one uses the built-in drawing.)';return}
   try{const cr=cropCanvas(c);if(!url)paintCachePut(prompt,cr.toDataURL('image/png'));raw=cr;rawURL=raw.toDataURL('image/png');S.weapon.painted=1;buildSprites();save();showCard((base?base+' ':'')+'🎨 Painted by the free picture AI.')}catch(e){}}
