@@ -26,59 +26,39 @@ export class Room {
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-// Backup free AI with no key (Pollinations). Used when Cloudflare's daily free allowance is used up.
-async function pollAsk(prompt) {
-  try {
-    const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 25000);
-    const r = await fetch('https://text.pollinations.ai/openai', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ model: 'openai', messages: [{ role: 'user', content: prompt }], referrer: 'weaponizer', private: true }) });
-    clearTimeout(to);
-    if (!r.ok) return null;
-    const ct = r.headers.get('content-type') || '';
-    if (ct.includes('json')) { const j = await r.json(); const c = j.choices && j.choices[0]; return (c && c.message && c.message.content) || null; }
-    return (await r.text()) || null;
-  } catch (e) { return null; }
-}
-// Free picture making: Cloudflare's image models first (inside the free daily allowance), then Pollinations (no key).
-// Read width/height from PNG, JPEG or WebP bytes so "busy" placeholder pictures are never accepted.
-function imgSize(b) {
-  try {
-    if (b[0] === 0x89 && b[1] === 0x50) return [(b[16] << 24 | b[17] << 16 | b[18] << 8 | b[19]) >>> 0, (b[20] << 24 | b[21] << 16 | b[22] << 8 | b[23]) >>> 0];
-    if (b[0] === 0xFF && b[1] === 0xD8) { let i = 2; while (i < b.length) { if (b[i] !== 0xFF) { i++; continue; } const m = b[i + 1], len = b[i + 2] << 8 | b[i + 3]; if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) return [b[i + 7] << 8 | b[i + 8], b[i + 5] << 8 | b[i + 6]]; i += 2 + len; } }
-    if (b[0] === 0x52 && b[8] === 0x57) { const v = String.fromCharCode(b[12], b[13], b[14], b[15]); if (v === 'VP8 ') return [(b[26] | b[27] << 8) & 0x3fff, (b[28] | b[29] << 8) & 0x3fff]; if (v === 'VP8L') { const n = b[21] | b[22] << 8 | b[23] << 16 | b[24] << 24; return [(n & 0x3fff) + 1, ((n >> 14) & 0x3fff) + 1]; } if (v === 'VP8X') return [1 + (b[24] | b[25] << 8 | b[26] << 16), 1 + (b[27] | b[28] << 8 | b[29] << 16)]; }
-  } catch (e) {}
-  return [0, 0];
-}
-const b64bytes = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
-async function freeImage(env, prompt, seed) {
-  if (env.AI) {
-    try {
-      const form = new FormData(); form.append('prompt', prompt); form.append('width', '512'); form.append('height', '512'); form.append('seed', String(seed));
-      const fr = new Response(form);
-      const out = await env.AI.run('@cf/black-forest-labs/flux-2-klein-4b', { multipart: { body: fr.body, contentType: fr.headers.get('content-type') } });
-      if (out && out.image) return { bytes: b64bytes(out.image), type: 'image/jpeg', src: 'cloudflare' };
-    } catch (e) { if (/allocation|4006|neurons/i.test(String(e && e.message))) env.__imgLimit = true; }
-    if (!env.__imgLimit) try {
-      const out = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt, steps: 4, seed });
-      if (out && out.image) return { bytes: b64bytes(out.image), type: 'image/jpeg', src: 'cloudflare' };
-    } catch (e) {}
+async function claudeAsk(env, prompt, tier) {
+  // Cheap and fast: Haiku for drawings and quick calls, Sonnet for designing the weapon.
+  const models = (tier === 'quick' ? [env.QUICK_MODEL, 'claude-haiku-5-5', 'claude-sonnet-5-6'] : [env.MODEL, 'claude-sonnet-5-6', 'claude-haiku-5-5']).filter(Boolean);
+  let code = 'busy', detail = '';
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let r;
+      try {
+        r = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-api-key': String(env.ANTHROPIC_API_KEY).trim(), 'anthropic-version': '2023-06-01' },
+          body: JSON.stringify({ model, max_tokens: tier === 'quick' ? 5000 : 7000, messages: [{ role: 'user', content: prompt }] }),
+        });
+      } catch (e) { detail = String(e); await sleep(800); continue; }
+      if (r.ok) {
+        const j = await r.json();
+        const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+        if (text) return { text };
+        detail = 'empty reply'; break;
+      }
+      const body = await r.text(); detail = r.status + ' ' + body.slice(0, 300);
+      if (r.status === 401 || r.status === 403) return { code: 'bad_key', detail };
+      if (/credit balance|billing|purchase credits/i.test(body)) return { code: 'no_credit', detail };
+      if (r.status === 404 || /model/i.test(body) && r.status === 400) break; // try next model
+      if (r.status === 429 || r.status >= 500) { await sleep(1500); continue; }
+      break;
+    }
   }
-  for (let i = 0; i < 2; i++) {
-    try {
-      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 30000);
-      const r = await fetch('https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) + '?width=512&height=512&nologo=true&private=true&referrer=weaponizer&seed=' + seed, { signal: ctl.signal });
-      clearTimeout(to);
-      const ct = r.headers.get('content-type') || '';
-      if (r.ok && ct.startsWith('image/')) { const by = new Uint8Array(await r.arrayBuffer()); const [w, h] = imgSize(by); if (w === 512 && h === 512) return { bytes: by, type: ct, src: 'pollinations' }; }
-    } catch (e) {}
-    await sleep(2500);
-  }
-  return null;
+  return { code, detail };
 }
-async function freeAsk(env, prompt, maxTok) {
+async function freeAsk(env, prompt) {
   if (!env.AI) return { code: 'busy', detail: 'no AI binding' };
-  // Small ~3B model first (IBM Granite micro): about 4 neurons a forge, so the free 10,000/day lasts for hundreds of forges.
-  const models = [env.WAI_MODEL, '@cf/ibm-granite/granite-4.0-h-micro', '@cf/google/gemma-4-26b-a4b-it', '@cf/zai-org/glm-4.7-flash'].filter(Boolean);
+  const models = [env.WAI_MODEL, '@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/zai-org/glm-4.7-flash'].filter(Boolean);
   const pick = out => {
     if (typeof out === 'string') return out;
     if (!out) return '';
@@ -93,7 +73,7 @@ async function freeAsk(env, prompt, maxTok) {
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const out = await env.AI.run(model, { messages: [{ role: 'user', content: prompt }], max_tokens: maxTok || 500, temperature: 0.5 });
+        const out = await env.AI.run(model, { messages: [{ role: 'user', content: prompt }], max_tokens: 6000, temperature: 0.7 });
         const text = pick(out);
         if (text && text.trim()) return { text };
         detail = 'empty reply from ' + model; break;
@@ -116,40 +96,33 @@ export default {
       if (!/^[a-z0-9][a-z0-9_.-]{0,47}$/.test(room)) return new Response('Bad room name', { status: 400 });
       return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(req);
     }
-    // Online, the forge uses the built-in database plus Cloudflare's FREE AI (Workers AI) to read descriptions.
-    // No Anthropic/Claude key is ever used here.
-    if (url.pathname === '/api/status') return Response.json({ ai: false, smart: !!env.AI, provider: 'database' });
-    if (url.pathname === '/api/aitest') return Response.json({ error: 'off' }, { status: 410 });
-    if (url.pathname === '/api/smart' && req.method === 'POST') {
-      let body = {}; try { body = await req.json(); } catch (e) {}
-      const prompt = String(body.prompt || '').slice(0, 6000);
-      if (!prompt) return Response.json({ error: 'empty' }, { status: 400 });
-      // Same description again = saved answer, no AI used.
-      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(prompt)))].map(b => b.toString(16).padStart(2, '0')).join('');
-      const ck = new Request('https://cache.weaponizer/smart/' + hash);
-      try { const hit = await caches.default.match(ck); if (hit) return Response.json({ text: await hit.text(), cached: true }); } catch (e) {}
-      let w2 = await freeAsk(env, prompt, 700);
-      if (!w2.text) { const pt = await pollAsk(prompt); if (pt && pt.trim()) w2 = { text: pt }; }
-      if (w2.text) { try { await caches.default.put(ck, new Response(w2.text, { headers: { 'cache-control': 'public, max-age=2592000' } })); } catch (e) {} return Response.json({ text: w2.text }); }
-      return Response.json({ error: w2.code, detail: w2.detail }, { status: w2.code === 'free_limit' ? 429 : 502 });
+    if (url.pathname === '/api/aitest') {
+      const out = { claude_key_set: !!env.ANTHROPIC_API_KEY };
+      if (env.ANTHROPIC_API_KEY) { const r = await claudeAsk(env, 'Reply with the word ready.'); out.claude = r.text ? 'OK: ' + r.text.slice(0, 40) : 'ERROR ' + r.code + ': ' + r.detail; }
+      if (!env.AI) { out.cloudflare_ai = 'No AI binding'; return Response.json(out); }
+      for (const m of ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/zai-org/glm-4.7-flash']) {
+        try { const r = await env.AI.run(m, { messages: [{ role: 'user', content: 'Reply with the word ready.' }], max_tokens: 20 }); out[m] = JSON.stringify(r).slice(0, 160); }
+        catch (e) { out[m] = 'ERROR: ' + String((e && e.message) || e).slice(0, 200); }
+      }
+      return Response.json(out);
     }
-    if (url.pathname === '/api/img' && req.method === 'POST') {
-      let body = {}; try { body = await req.json(); } catch (e) {}
-      const prompt = String(body.prompt || '').replace(/\s+/g, ' ').slice(0, 500);
-      if (prompt.length < 3) return Response.json({ error: 'empty' }, { status: 400 });
-      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('img4|' + prompt)))].map(b => b.toString(16).padStart(2, '0')).join('');
-      const ck = new Request('https://cache.weaponizer/img/' + hash);
-      try { const hit = await caches.default.match(ck); if (hit) return hit; } catch (e) {}
-      // Shared picture library: once anyone's item is painted, everyone gets it for free.
-      if (env.PICS) { try { const got = await env.PICS.getWithMetadata(hash, { type: 'arrayBuffer' }); if (got && got.value) { const res = new Response(got.value, { headers: { 'content-type': (got.metadata && got.metadata.type) || 'image/jpeg', 'cache-control': 'public, max-age=2592000', 'x-wz': 'library' } }); try { await caches.default.put(ck, res.clone()); } catch (e) {} return res; } } catch (e) {} }
-      const img = await freeImage(env, prompt, parseInt(hash.slice(0, 6), 16) % 100000);
-      if (!img) return Response.json({ error: 'busy' }, { status: 503 });
-      const res = new Response(img.bytes, { headers: { 'content-type': img.type, 'cache-control': 'public, max-age=2592000', 'x-src': img.src || '' } });
-      try { await caches.default.put(ck, res.clone()); } catch (e) {}
-      if (env.PICS) { try { await env.PICS.put(hash, img.bytes, { metadata: { type: img.type } }); } catch (e) {} }
-      return res;
+    if (url.pathname === '/api/status') return Response.json({ ai: !!(env.ANTHROPIC_API_KEY || env.AI), provider: env.ANTHROPIC_API_KEY ? 'claude' : env.AI ? 'cloudflare' : 'none' });
+    if (url.pathname === '/api/claude' && req.method === 'POST') {
+      if (!env.ANTHROPIC_API_KEY && !env.AI) return Response.json({ error: 'AI forge is not set up' }, { status: 404 });
+      let body; try { body = await req.json(); } catch { return Response.json({ error: 'Bad request' }, { status: 400 }); }
+      const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 30000) : '';
+      if (!prompt) return Response.json({ error: 'Empty prompt' }, { status: 400 });
+      let why = '';
+      if (env.ANTHROPIC_API_KEY) {
+        const r = await claudeAsk(env, prompt, body.tier === 'quick' ? 'quick' : 'default');
+        if (r.text) return Response.json({ text: r.text, via: 'claude' });
+        why = r.code;
+        if (!env.AI) return Response.json({ error: why, detail: r.detail }, { status: 502 });
+      }
+      const w = await freeAsk(env, prompt);
+      if (w.text) return Response.json({ text: w.text, via: 'cloudflare' });
+      return Response.json({ error: why || w.code, detail: w.detail }, { status: (why || w.code) === 'free_limit' ? 429 : 502 });
     }
-    if (url.pathname === '/api/claude') return Response.json({ error: 'off' }, { status: 410 });
     return env.ASSETS.fetch(req);
   },
 };
