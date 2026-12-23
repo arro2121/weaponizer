@@ -28,8 +28,8 @@ export class Room {
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function freeAsk(env, prompt, maxTok) {
   if (!env.AI) return { code: 'busy', detail: 'no AI binding' };
-  // Small 3B model first: about 10 neurons a forge, so the free 10,000/day lasts for hundreds of forges.
-  const models = [env.WAI_MODEL, '@cf/meta/llama-3.2-3b-instruct', '@cf/meta/llama-3.2-1b-instruct'].filter(Boolean);
+  // Small ~3B model first (IBM Granite micro): about 4 neurons a forge, so the free 10,000/day lasts for hundreds of forges.
+  const models = [env.WAI_MODEL, '@cf/ibm-granite/granite-4.0-h-micro', '@cf/google/gemma-4-26b-a4b-it', '@cf/zai-org/glm-4.7-flash'].filter(Boolean);
   const pick = out => {
     if (typeof out === 'string') return out;
     if (!out) return '';
