@@ -2141,7 +2141,7 @@ $('modal').addEventListener('click',e=>{const b=e.target.closest('[data-act]');i
 
 /* ---------- 1v1 online duel ---------- */
 let ROOMP=null;function getRoom(){if(!ROOMP)ROOMP=(async()=>{try{return window.claude&&window.claude.use?await window.claude.use('room'):null}catch(e){return null}})();return ROOMP}
-const WZVER='12-23r';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
+const WZVER='12-23s';setInterval(()=>{try{if(D.st==='pick')immCheck()}catch(e){}},1000);
 const DHP=1000,BLUE='#3aa0ff',RED='#ff4a4a';
 const D={nr:null,code:'',role:'',opp:null,unsub:null,lastGo:0,st:'idle',sendT:0,atkN:0,rematch:false,round:0,match:0,myW:0,opW:0,lastOppAtk:0,fx:[],saveHp:0,saveMax:0,result:'',img:null,imgH:'',ici:0,icT:0,rimg:{},rso:null,rURL:'',rH:'',koSent:0,buf:[],imm:[],def:[],ready:false,psig:'',swap:false};
 /* coordinates are sent in the host's frame; the guest sees the arena turned round so each player starts at the bottom */
@@ -2901,8 +2901,8 @@ DBX.build=function(text){const args=[...arguments];let r;try{const raw0=String(t
 function lt2(h){try{const a=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));return'#'+a.map(v=>Math.round(v+(255-v)*.35).toString(16).padStart(2,'0')).join('')}catch(e){return h}}
 /* ---------- painted pictures: the free image AI paints the forged thing; the game cuts it out and animates it ---------- */
 function paintPrompt(look,form,kind){const body={quad:'a real four-legged animal standing on all four legs, natural animal anatomy, not a humanoid, not standing upright',bird:'a real bird with wings and two legs, natural bird anatomy, not a humanoid',fish:'a real sea creature, natural anatomy, not a humanoid',snake:'a real snake, natural anatomy',bug:'a real insect, natural anatomy, not a humanoid',biped:'a fully clothed person, friendly game character, modest outfit'}[kind]||'';const sub=String(look||'').replace(/[^a-zA-Z0-9 ,'-]/g,' ').replace(/\s+/g,' ').trim().slice(0,120);
-  return form==='become'||form==='ride'?`${sub}${body?', '+body:''}, full body, side view facing right, polished cartoon vector illustration, expressive face, clean thick dark outlines, soft cel shading, rich vibrant colours, high quality game character art, centered, isolated on a plain pure white background, no backdrop circle, no frame, no scenery, no text, no watermark, no ground, family friendly, original design`
-   :`${sub}, single game item, full object visible, diagonal angle, polished cartoon vector illustration, clean thick dark outlines, soft cel shading, rich vibrant colours, high quality game icon art, centered, isolated on a plain pure white background, no hands, no text, original design`}
+  return form==='become'||form==='ride'?`${sub}${body?', '+body:''}, full body, side view facing right, stylized 2D game sprite art in a clean western cartoon style, believable natural proportions, bold clean dark outlines, flat colours with simple soft shading and a light rim highlight, detailed but simple shapes, not anime, not manga, not chibi, not cute, not photorealistic, centered, isolated on a plain pure white background, no backdrop circle, no frame, no scenery, no text, no watermark, no ground, family friendly, original design`
+   :`${sub}, single game item, full object visible, diagonal angle, stylized 2D game item art in a clean western cartoon style, bold clean dark outlines, flat colours with simple soft shading and a shiny highlight, detailed but simple shapes, not anime, not photorealistic, centered, isolated on a plain pure white background, no hands, no text, original design`}
 function knockWhite(c){const w=c.width,h=c.height,x=c.getContext('2d'),d=x.getImageData(0,0,w,h),p=d.data;const cr=[p[0],p[1],p[2]];
   const near=i=>{const r=p[i],g=p[i+1],b=p[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);return(mn>222&&mx-mn<26)||(Math.abs(r-cr[0])+Math.abs(g-cr[1])+Math.abs(b-cr[2])<30)};
   const seen=new Uint8Array(w*h),q=[];for(let i=0;i<w;i++){q.push(i,(h-1)*w+i)}for(let j=0;j<h;j++){q.push(j*w,j*w+w-1)}
@@ -2914,7 +2914,7 @@ async function paintFetch(prompt){
   if(window.__standalone){const ctl=new AbortController(),to=setTimeout(()=>ctl.abort(),60000);try{const r=await fetch('/api/img',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt}),signal:ctl.signal});clearTimeout(to);if(r.ok){const bl=await r.blob();paintFetch.src=r.headers.get('x-src')||'';if(/^image\//.test(bl.type))return URL.createObjectURL(bl)}}catch(e){}}paintFetch.src='pollinations';
   const seed=[...prompt].reduce((s,ch)=>s*31+ch.charCodeAt(0)>>>0,7)%100000;return 'https://image.pollinations.ai/prompt/'+encodeURIComponent(prompt)+'?width=512&height=512&nologo=true&private=true&referrer=weaponizer&seed='+seed}
 function loadImg(u){return new Promise(res=>{if(!u)return res(null);const im=new Image();im.crossOrigin='anonymous';const to=setTimeout(()=>res(null),60000);im.onload=()=>{clearTimeout(to);res(im)};im.onerror=()=>{clearTimeout(to);res(null)};im.src=u})}
-const PAINTK='wz_paint_v2';function paintCacheGet(k){try{return(JSON.parse(localStorage.getItem(PAINTK)||'{}'))[k]||null}catch(e){return null}}
+const PAINTK='wz_paint_v3';function paintCacheGet(k){try{return(JSON.parse(localStorage.getItem(PAINTK)||'{}'))[k]||null}catch(e){return null}}
 function paintCachePut(k,u){try{let o=JSON.parse(localStorage.getItem(PAINTK)||'{}');o[k]=u;const ks=Object.keys(o);while(ks.length>12)delete o[ks.shift()];localStorage.setItem(PAINTK,JSON.stringify(o))}catch(e){}}
 async function paintLater(id,look,form,note,kind){const prompt=paintPrompt(look,form,kind);let url=paintCacheGet(prompt);
   const pn=$('wnote');const base=note||'';if(pn)pn.textContent=(base?base+' ':'')+'🎨 Painting a detailed picture…';

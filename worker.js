@@ -128,7 +128,7 @@ export default {
       let body = {}; try { body = await req.json(); } catch (e) {}
       const prompt = String(body.prompt || '').replace(/\s+/g, ' ').slice(0, 500);
       if (prompt.length < 3) return Response.json({ error: 'empty' }, { status: 400 });
-      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('img2|' + prompt)))].map(b => b.toString(16).padStart(2, '0')).join('');
+      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('img3|' + prompt)))].map(b => b.toString(16).padStart(2, '0')).join('');
       const ck = new Request('https://cache.weaponizer/img/' + hash);
       try { const hit = await caches.default.match(ck); if (hit) return hit; } catch (e) {}
       // Shared picture library: once anyone's item is painted, everyone gets it for free.
