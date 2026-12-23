@@ -47,11 +47,11 @@ async function freeImage(env, prompt, seed) {
       const form = new FormData(); form.append('prompt', prompt); form.append('width', '512'); form.append('height', '512'); form.append('seed', String(seed));
       const fr = new Response(form);
       const out = await env.AI.run('@cf/black-forest-labs/flux-2-klein-4b', { multipart: { body: fr.body, contentType: fr.headers.get('content-type') } });
-      if (out && out.image) return { bytes: b64bytes(out.image), type: 'image/jpeg' };
+      if (out && out.image) return { bytes: b64bytes(out.image), type: 'image/jpeg', src: 'cloudflare' };
     } catch (e) { if (/allocation|4006|neurons/i.test(String(e && e.message))) env.__imgLimit = true; }
     if (!env.__imgLimit) try {
       const out = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt, steps: 4, seed });
-      if (out && out.image) return { bytes: b64bytes(out.image), type: 'image/jpeg' };
+      if (out && out.image) return { bytes: b64bytes(out.image), type: 'image/jpeg', src: 'cloudflare' };
     } catch (e) {}
   }
   for (let i = 0; i < 2; i++) {
@@ -60,7 +60,7 @@ async function freeImage(env, prompt, seed) {
       const r = await fetch('https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt) + '?width=512&height=512&nologo=true&private=true&referrer=weaponizer&seed=' + seed, { signal: ctl.signal });
       clearTimeout(to);
       const ct = r.headers.get('content-type') || '';
-      if (r.ok && ct.startsWith('image/')) return { bytes: new Uint8Array(await r.arrayBuffer()), type: ct };
+      if (r.ok && ct.startsWith('image/')) return { bytes: new Uint8Array(await r.arrayBuffer()), type: ct, src: 'pollinations' };
     } catch (e) {}
     await sleep(2500);
   }
@@ -128,14 +128,14 @@ export default {
       let body = {}; try { body = await req.json(); } catch (e) {}
       const prompt = String(body.prompt || '').replace(/\s+/g, ' ').slice(0, 500);
       if (prompt.length < 3) return Response.json({ error: 'empty' }, { status: 400 });
-      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('img1|' + prompt)))].map(b => b.toString(16).padStart(2, '0')).join('');
+      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('img2|' + prompt)))].map(b => b.toString(16).padStart(2, '0')).join('');
       const ck = new Request('https://cache.weaponizer/img/' + hash);
       try { const hit = await caches.default.match(ck); if (hit) return hit; } catch (e) {}
       // Shared picture library: once anyone's item is painted, everyone gets it for free.
       if (env.PICS) { try { const got = await env.PICS.getWithMetadata(hash, { type: 'arrayBuffer' }); if (got && got.value) { const res = new Response(got.value, { headers: { 'content-type': (got.metadata && got.metadata.type) || 'image/jpeg', 'cache-control': 'public, max-age=2592000', 'x-wz': 'library' } }); try { await caches.default.put(ck, res.clone()); } catch (e) {} return res; } } catch (e) {} }
       const img = await freeImage(env, prompt, parseInt(hash.slice(0, 6), 16) % 100000);
       if (!img) return Response.json({ error: 'busy' }, { status: 503 });
-      const res = new Response(img.bytes, { headers: { 'content-type': img.type, 'cache-control': 'public, max-age=2592000' } });
+      const res = new Response(img.bytes, { headers: { 'content-type': img.type, 'cache-control': 'public, max-age=2592000', 'x-src': img.src || '' } });
       try { await caches.default.put(ck, res.clone()); } catch (e) {}
       if (env.PICS) { try { await env.PICS.put(hash, img.bytes, { metadata: { type: img.type } }); } catch (e) {} }
       return res;
