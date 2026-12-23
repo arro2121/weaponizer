@@ -70,7 +70,7 @@ export default {
     // Online, the forge uses the built-in database plus Cloudflare's FREE AI (Workers AI) to read descriptions.
     // No Anthropic/Claude key is ever used here.
     if (url.pathname === '/api/status') return Response.json({ ai: false, smart: !!env.AI, provider: 'database' });
-    if (url.pathname === '/api/aitest') { const r = await freeAsk(env, 'Reply with only this JSON: {"ok":true}', 20); return Response.json(r); }
+    if (url.pathname === '/api/aitest') return Response.json({ error: 'off' }, { status: 410 });
     if (url.pathname === '/api/smart' && req.method === 'POST') {
       let body = {}; try { body = await req.json(); } catch (e) {}
       const prompt = String(body.prompt || '').slice(0, 6000);
