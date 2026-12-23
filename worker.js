@@ -25,6 +25,41 @@ export class Room {
   others(from, obj) { const msg = JSON.stringify(obj); for (const [k, v] of this.peers) if (k !== from) { try { v.ws.send(msg); } catch {} } }
 }
 
+// ---------- daily AI forge limit ----------
+// One counter per player per day, plus one for the whole game per day (a safety net for your Anthropic bill).
+// A "forge" is one new idea: the design call and its picture calls all share the same idea, so they count once.
+export class Limits {
+  constructor(state) { this.state = state; }
+  async fetch(req) {
+    const { key, max, calls, peek } = await req.json();
+    const st = this.state.storage;
+    let m = (await st.get('m')) || {};
+    const used = Object.keys(m).length;
+    if (peek) return Response.json({ used });
+    if (m[key] != null) {
+      if (m[key] >= calls) return Response.json({ ok: false, why: 'calls', used, max });
+      m[key]++; await st.put('m', m); return Response.json({ ok: true, used, max, left: max - used });
+    }
+    if (used >= max) return Response.json({ ok: false, why: 'limit', used, max, left: 0 });
+    m[key] = 1; await st.put('m', m);
+    if (!(await st.getAlarm())) await st.setAlarm(Date.now() + 26 * 3600 * 1000); // tidy up after the day
+    return Response.json({ ok: true, used: used + 1, max, left: max - used - 1 });
+  }
+  async alarm() { await this.state.storage.deleteAll(); }
+}
+async function limitCheck(env, req, ideaKey) {
+  if (!env.LIMITS) return { ok: true, left: -1 };
+  const day = new Date().toISOString().slice(0, 10);
+  const ip = req.headers.get('cf-connecting-ip') || 'unknown';
+  const perPlayer = +env.DAILY_FORGES || 10, total = +env.DAILY_TOTAL || 200;
+  const ask = (name, key, max) => env.LIMITS.get(env.LIMITS.idFromName(name)).fetch('https://limits/', { method: 'POST', body: JSON.stringify({ key, max, calls: 8 }) }).then(r => r.json());
+  const me = await ask('p:' + day + ':' + ip, ideaKey, perPlayer);
+  if (!me.ok) return me;
+  const all = await ask('all:' + day, ip + '|' + ideaKey, total);
+  if (!all.ok) return { ...all, why: all.why === 'limit' ? 'total' : all.why };
+  return me;
+}
+
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function claudeAsk(env, prompt, tier) {
   // Cheap and fast: Haiku for drawings and quick calls, Sonnet for designing the weapon.
@@ -56,7 +91,7 @@ async function claudeAsk(env, prompt, tier) {
   }
   return { code, detail };
 }
-async function freeAsk(env, prompt) {
+async function freeAsk(env, prompt, maxTok) {
   if (!env.AI) return { code: 'busy', detail: 'no AI binding' };
   const models = [env.WAI_MODEL, '@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/zai-org/glm-4.7-flash'].filter(Boolean);
   const pick = out => {
@@ -73,7 +108,7 @@ async function freeAsk(env, prompt) {
   for (const model of models) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const out = await env.AI.run(model, { messages: [{ role: 'user', content: prompt }], max_tokens: 6000, temperature: 0.7 });
+        const out = await env.AI.run(model, { messages: [{ role: 'user', content: prompt }], max_tokens: maxTok || 6000, temperature: 0.7 });
         const text = pick(out);
         if (text && text.trim()) return { text };
         detail = 'empty reply from ' + model; break;
@@ -151,16 +186,37 @@ export default {
       if (env.LIB) { while (more && n < 20000) { const l = await env.LIB.list({ prefix: 'w:', cursor: cur }); n += l.keys.length; cur = l.cursor; more = !l.list_complete; } }
       return Response.json({ library: !!env.LIB, weapons: n });
     }
+    if (url.pathname === '/api/smart' && req.method === 'POST') {
+      // the free Cloudflare AI reads words the database doesn't know; the database draws the result
+      let body = {}; try { body = await req.json(); } catch (e) {}
+      const prompt = String(body.prompt || '').slice(0, 6000);
+      if (!prompt) return Response.json({ error: 'empty' }, { status: 400 });
+      const w2 = await freeAsk(env, prompt, 1400);
+      if (w2.text) return Response.json({ text: w2.text });
+      return Response.json({ error: w2.code, detail: w2.detail }, { status: w2.code === 'free_limit' ? 429 : 502 });
+    }
+    if (url.pathname === '/api/forgesleft') {
+      if (!env.LIMITS) return Response.json({ left: -1 });
+      const day = new Date().toISOString().slice(0, 10), ip = req.headers.get('cf-connecting-ip') || 'unknown', max = +env.DAILY_FORGES || 10;
+      const used = (await env.LIMITS.get(env.LIMITS.idFromName('p:' + day + ':' + ip)).fetch('https://limits/', { method: 'POST', body: JSON.stringify({ peek: true }) }).then(r => r.json())).used;
+      return Response.json({ left: Math.max(0, max - used), max });
+    }
     if (url.pathname === '/api/status') return Response.json({ ai: !!(env.ANTHROPIC_API_KEY || env.AI), provider: env.ANTHROPIC_API_KEY ? 'claude' : env.AI ? 'cloudflare' : 'none' });
     if (url.pathname === '/api/claude' && req.method === 'POST') {
       if (!env.ANTHROPIC_API_KEY && !env.AI) return Response.json({ error: 'AI forge is not set up' }, { status: 404 });
       let body; try { body = await req.json(); } catch { return Response.json({ error: 'Bad request' }, { status: 400 }); }
       const prompt = typeof body.prompt === 'string' ? body.prompt.slice(0, 30000) : '';
       if (!prompt) return Response.json({ error: 'Empty prompt' }, { status: 400 });
-      let why = '';
-      if (env.ANTHROPIC_API_KEY) {
+      let why = '', left;
+      const idea = typeof body.lib === 'string' ? libNorm(body.lib) : '';
+      if (env.ANTHROPIC_API_KEY && idea) {
+        const lim = await limitCheck(env, req, idea);
+        if (!lim.ok) return Response.json({ error: 'limit', why: lim.why, max: lim.max }, { status: 429 });
+        left = lim.left;
+      }
+      if (env.ANTHROPIC_API_KEY && idea) {
         const r = await claudeAsk(env, prompt, body.tier === 'quick' ? 'quick' : 'default');
-        if (r.text) { const out = { text: r.text, via: 'claude' }; if (typeof body.lib === 'string' && body.lib) out.tk = await libTicket(env, libNorm(body.lib)); return Response.json(out); }
+        if (r.text) return Response.json({ text: r.text, via: 'claude', tk: await libTicket(env, idea), left });
         why = r.code;
         if (!env.AI) return Response.json({ error: why, detail: r.detail }, { status: 502 });
       }

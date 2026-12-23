@@ -10,9 +10,22 @@ binding = "ASSETS"
 name = "ROOMS"
 class_name = "Room"
 
+[[durable_objects.bindings]]
+name = "LIMITS"
+class_name = "Limits"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Limits"]
+
+# Daily AI forge limits (change these numbers any time)
+[vars]
+DAILY_FORGES = "10"
+DAILY_TOTAL = "200"
 
 [ai]
 binding = "AI"
