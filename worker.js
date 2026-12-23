@@ -88,6 +88,35 @@ async function freeAsk(env, prompt) {
   return { code: 'busy', detail: detail.slice(0, 300) };
 }
 
+// ---------- shared weapon library ----------
+// Every finished AI weapon is saved once (moves + picture). Anyone who types the same idea gets it free.
+// Saves need a ticket that the server only hands out with a real, paid forge, so nobody can fill it with junk.
+const libNorm = s => String(s || '').toLowerCase().replace(/[“”"'`.,!?;:]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(a|an|the|my|some) /, '').slice(0, 200);
+const enc = new TextEncoder();
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+async function libId(norm) { return 'w:' + hex(await crypto.subtle.digest('SHA-256', enc.encode(norm))).slice(0, 40); }
+async function libTicket(env, norm) {
+  const key = await crypto.subtle.importKey('raw', enc.encode('weapon-library:' + String(env.ANTHROPIC_API_KEY || env.LIB_SECRET || 'x')), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hex(await crypto.subtle.sign('HMAC', key, enc.encode(norm))).slice(0, 32);
+}
+const libCacheReq = id => new Request('https://weapon-library.internal/' + id);
+async function libGet(env, norm) {
+  if (!norm) return null;
+  const id = await libId(norm), cache = caches.default;
+  const c = await cache.match(libCacheReq(id)); if (c) return c.text();
+  if (!env.LIB) return null;
+  const v = await env.LIB.get(id); if (!v) return null;
+  await cache.put(libCacheReq(id), new Response(v, { headers: { 'cache-control': 'max-age=86400' } }));
+  return v;
+}
+async function libPut(env, norm, rec) {
+  const id = await libId(norm), body = JSON.stringify(rec);
+  if (env.LIB) { if (await env.LIB.get(id)) return 'exists'; await env.LIB.put(id, body, { metadata: { k: norm.slice(0, 100), t: Date.now() } }); }
+  await caches.default.put(libCacheReq(id), new Response(body, { headers: { 'cache-control': 'max-age=86400' } }));
+  return env.LIB ? 'saved' : 'cached';
+}
+const okPic = s => s === '' || (typeof s === 'string' && /^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s) && s.length < 1500000);
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -106,6 +135,22 @@ export default {
       }
       return Response.json(out);
     }
+    if (url.pathname === '/api/lib' && req.method === 'GET') {
+      const v = await libGet(env, libNorm(url.searchParams.get('q')));
+      return v ? new Response(v, { headers: { 'content-type': 'application/json' } }) : Response.json({ miss: true }, { status: 404 });
+    }
+    if (url.pathname === '/api/lib' && req.method === 'POST') {
+      let b; try { b = await req.json(); } catch { return Response.json({ error: 'Bad request' }, { status: 400 }); }
+      const norm = libNorm(b.q);
+      if (!norm || typeof b.tk !== 'string' || b.tk !== await libTicket(env, norm)) return Response.json({ error: 'No ticket' }, { status: 403 });
+      if (!b.v || typeof b.v !== 'object' || JSON.stringify(b.v).length > 60000 || !okPic(b.a) || !b.a || !okPic(b.b || '')) return Response.json({ error: 'Bad weapon' }, { status: 400 });
+      return Response.json({ ok: await libPut(env, norm, { k: norm, v: b.v, a: b.a, b: b.b || '', t: Date.now() }) });
+    }
+    if (url.pathname === '/api/libinfo') {
+      let n = 0, cur, more = true;
+      if (env.LIB) { while (more && n < 20000) { const l = await env.LIB.list({ prefix: 'w:', cursor: cur }); n += l.keys.length; cur = l.cursor; more = !l.list_complete; } }
+      return Response.json({ library: !!env.LIB, weapons: n });
+    }
     if (url.pathname === '/api/status') return Response.json({ ai: !!(env.ANTHROPIC_API_KEY || env.AI), provider: env.ANTHROPIC_API_KEY ? 'claude' : env.AI ? 'cloudflare' : 'none' });
     if (url.pathname === '/api/claude' && req.method === 'POST') {
       if (!env.ANTHROPIC_API_KEY && !env.AI) return Response.json({ error: 'AI forge is not set up' }, { status: 404 });
@@ -115,7 +160,7 @@ export default {
       let why = '';
       if (env.ANTHROPIC_API_KEY) {
         const r = await claudeAsk(env, prompt, body.tier === 'quick' ? 'quick' : 'default');
-        if (r.text) return Response.json({ text: r.text, via: 'claude' });
+        if (r.text) { const out = { text: r.text, via: 'claude' }; if (typeof body.lib === 'string' && body.lib) out.tk = await libTicket(env, libNorm(body.lib)); return Response.json(out); }
         why = r.code;
         if (!env.AI) return Response.json({ error: why, detail: r.detail }, { status: 502 });
       }

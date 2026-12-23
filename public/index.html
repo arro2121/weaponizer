@@ -252,7 +252,7 @@ function joinRoom(name){return new Promise((res,rej)=>{let ws=null,me=null,mine=
   setInterval(()=>{if(!dead&&ws&&ws.readyState===1&&Object.keys(mine).length)ws.send(JSON.stringify({t:'p',s:{hb:Date.now()%100000}}))},15000);
   connect()})}
 const room={join:joinRoom,presence:async()=>{},onPeers:()=>()=>{},peers:()=>[],connected:()=>true,onConnection:()=>()=>{}};
-async function ask(prompt,tier){for(let i=0;i<2;i++){let r;try{r=await fetch('/api/claude',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:typeof prompt==='string'?prompt:JSON.stringify(prompt),tier:tier||'default'})})}catch(e){if(i)throw{code:'rate_limited'};await new Promise(z=>setTimeout(z,1500));continue}if(r.ok){const j=await r.json();if(j.text)return j.text}let ej={};try{ej=await r.clone().json()}catch(e){}if(window.__dbg)console.log('forge error',r.status,ej);if(r.status===429||ej.error==='free_limit')throw{code:'free_limit'};if(ej.error==='bad_key'||ej.error==='no_credit')throw{code:ej.error};if(r.status===502&&!i){await new Promise(z=>setTimeout(z,1500));continue}if(r.status===502)throw{code:'rate_limited'};throw{code:'upstream_error'}}throw{code:'rate_limited'}}
+async function ask(prompt,tier){for(let i=0;i<2;i++){let r;try{r=await fetch('/api/claude',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({prompt:typeof prompt==='string'?prompt:JSON.stringify(prompt),tier:tier||'default',lib:window.__libQ||''})})}catch(e){if(i)throw{code:'rate_limited'};await new Promise(z=>setTimeout(z,1500));continue}if(r.ok){const j=await r.json();if(j.tk&&window.__libQ)(window.__libTk=window.__libTk||{})[window.__libQ]=j.tk;if(j.text)return j.text}let ej={};try{ej=await r.clone().json()}catch(e){}if(window.__dbg)console.log('forge error',r.status,ej);if(r.status===429||ej.error==='free_limit')throw{code:'free_limit'};if(ej.error==='bad_key'||ej.error==='no_credit')throw{code:ej.error};if(r.status===502&&!i){await new Promise(z=>setTimeout(z,1500));continue}if(r.status===502)throw{code:'rate_limited'};throw{code:'upstream_error'}}throw{code:'rate_limited'}}
 const sample=Object.assign(async(input,o)=>{const text=await ask(input,o&&o.modelTier);if(o&&o.onText)try{o.onText({text,delta:text})}catch(e){}return{text,truncated:false}},{
   json:async(input,o)=>{const t=await ask(input+'\n\nReply with only the JSON.',o&&o.modelTier);const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a<0||b<a)throw{code:'upstream_error'};return JSON.parse(t.slice(a,b+1))},
   limits:async()=>({images:false,webSearch:false})});
@@ -560,6 +560,8 @@ function armoryFind(t){const s=' '+t.toLowerCase().replace(/[’'`]/g,'').replac
 /* forge history: the same description forges instantly the second time */
 const FCK='wz_forge_v1';function fcLoad(){try{return JSON.parse(localStorage.getItem(FCK)||'[]')}catch(e){return[]}}
 function fcKey(s){return s.toLowerCase().replace(/\s+/g,' ').trim()}
+async function libFind(text){try{const r=await Promise.race([fetch('/api/lib?q='+encodeURIComponent(text)),new Promise(z=>setTimeout(()=>z(null),3500))]);if(!r||!r.ok)return null;const j=await r.json();return j&&j.v&&j.a?j:null}catch(e){return null}}
+function libShare(text,v,a,b){const tk=window.__libTk&&window.__libTk[text];if(!tk||!a)return;fetch('/api/lib',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({q:text,tk,v,a,b:b||''})}).then(r=>r.json()).then(j=>{if(window.__dbg)console.log('library',j)}).catch(()=>{})}
 function fcSave(key,v,a,b){try{let L=fcLoad().filter(x=>x.k!==key);L.unshift({k:key,v,a,b:b||''});L=L.slice(0,8);let s=JSON.stringify(L);while(s.length>3500000&&L.length>1){L.pop();s=JSON.stringify(L)}localStorage.setItem(FCK,s)}catch(e){}}
 function fcGet(key){return fcLoad().find(x=>x.k===key)||null}
 function imgCanvas(u){return new Promise(res=>{if(!u||!/^data:image\/(png|webp);base64,/.test(u))return res(null);const im=new Image();im.onload=()=>{const c=mk(im.naturalWidth,im.naturalHeight);c.getContext('2d').drawImage(im,0,0);res(c)};im.onerror=()=>res(null);im.src=u})}
@@ -571,7 +573,10 @@ async function forge(){
   if(S.mode!=='ai'){armoryForge(text);return}
   const id=++forgeId;$('paintl').classList.add('hide');FPEND=null;
   {const hit=fcGet(fcKey(text));if(hit&&hit.v){const fb0=guessText(text),w0=normW(hit.v,fb0),c1=await imgCanvas(hit.a),c2=await imgCanvas(hit.b);if(c1&&id===forgeId){w0.desc=text;w0.sources=[];w0.painting=false;raw=cropCanvas(c1);rawURL=raw.toDataURL('image/png');raw2=c2?cropCanvas(c2):null;raw2URL=raw2?raw2.toDataURL('image/png'):'';S.weapon=w0;buildSprites();save();SFX.forge();showCard('Forged instantly from your forge history.');return}}}
-  $('busy').classList.remove('hide');$('forgeb').disabled=true;let bi=0;$('busyt').textContent=BUSY[0];const iv=setInterval(()=>{$('busyt').textContent=BUSY[++bi%BUSY.length]},1500);
+  $('busy').classList.remove('hide');$('forgeb').disabled=true;$('busyt').textContent='Checking the weapon library';
+  {const hit=await libFind(text);if(hit&&id===forgeId){const fb0=guessText(text),w0=normW(hit.v,fb0),c1=await imgCanvas(hit.a),c2=hit.b?await imgCanvas(hit.b):null;if(c1&&id===forgeId){w0.desc=text;w0.sources=[];w0.painting=false;raw=cropCanvas(c1);rawURL=raw.toDataURL('image/png');raw2=c2?cropCanvas(c2):null;raw2URL=raw2?raw2.toDataURL('image/png'):'';fcSave(fcKey(text),hit.v,hit.a,hit.b||'');S.weapon=w0;buildSprites();save();$('busy').classList.add('hide');$('forgeb').disabled=false;SFX.forge();showCard('Forged instantly from the shared weapon library.');return}}}
+  if(id!==forgeId)return;window.__libQ=text;
+  let bi=0;$('busyt').textContent=BUSY[0];const iv=setInterval(()=>{$('busyt').textContent=BUSY[++bi%BUSY.length]},1500);
   const fb=guessText(text);let w=null,v=null,note='',srcs=[],painting=null;
   try{const sm=await Promise.race([getSample(),new Promise(r=>setTimeout(()=>r(null),8000))]);
     if(sm){let notes=null;
@@ -581,10 +586,10 @@ async function forge(){
       const ap=notes&&notes.appearance?' Reference: '+String(notes.appearance).slice(0,400)+(Array.isArray(notes.parts)?' Parts: '+notes.parts.slice(0,10).join('; ').slice(0,500):''):'';
       const P={n:0};painting=paint(sm,text+ap,text,null,false,'default',n=>{P.n=n});P.p=painting;
       $('busyt').textContent='Designing its moves';
-      v=await sm.json(makePrompt(text,notes),{modelTier:'default'});w=normW(v,fb);if(v)FPEND={id,key:fcKey(text),v};
+      v=await sm.json(makePrompt(text,notes),{modelTier:'default'});w=normW(v,fb);if(v)FPEND={id,key:fcKey(text),v,text};
       if(v){const needAlt=typeof v.art_alt==='string'&&v.art_alt.length>8&&w.abilities.some(a=>a.spawn&&a.spawn.sprite==='alt');painting={main:P,alt:needAlt?paint(sm,v.art_alt.slice(0,700),text,'alt',false,'quick',null):null}}else painting=null}
   }catch(e){note=e&&e.code==='bad_key'?'Your Anthropic key was rejected. In Cloudflare, re-add ANTHROPIC_API_KEY with the full key (starts with sk-ant-, no spaces). This is a stand-in for now.':e&&e.code==='no_credit'?'Your Anthropic account has no credit yet. Add credit under Billing at platform.claude.com, then forge again. This is a stand-in for now.':note=e&&e.code==='free_limit'?'Today’s free AI forging is used up, so this is a stand-in. Use the free armory, or add an Anthropic key in Cloudflare for unlimited forging.':e&&e.code==='rate_limited'?'The AI forge is busy right now, so this is a stand-in weapon built from your words. Try again in a moment.':'The AI forge couldn’t make this one, so this is a stand-in weapon built from your words.';painting=null}
-  if(id!==forgeId)return;
+  window.__libQ='';if(id!==forgeId)return;
   if(!w){w=fb;if(!note)note='The AI forge isn’t available here, so this is a stand-in weapon built from your words.'}
   let c=null;try{c=await svgToCanvas(fallbackSvg(text,w,fb.tk))}catch(e){}
   if(!c){c=mk(256,256);const x=c.getContext('2d');x.fillStyle=w.colors[0];x.strokeStyle=INK;x.lineWidth=8;x.beginPath();x.arc(128,128,100,0,TAU);x.fill();x.stroke()}
@@ -594,7 +599,8 @@ async function forge(){
   if(painting){w.painting=true;showCard(note);paintWatch(id,w,painting)}else showCard(note)}
 async function armoryForge(text){const id=++forgeId;$('paintl').classList.add('hide');const a=armoryFind(text),fb=guessText(text);let w,c=null,c2=null,note='';
   if(a){w=normW(JSON.parse(JSON.stringify(a.v)),fb);try{c=await svgToCanvas(a.svg);if(c)c=finishArt(c)}catch(e){}if(a.alt){try{c2=await svgToCanvas(a.alt);if(c2)c2=finishArt(c2)}catch(e){}}}
-  else{w=fb;note='That one isn’t in the free armory yet, so this is a simple stand-in. Pick an armory weapon below, or switch to AI forge to make anything.';try{c=await svgToCanvas(fallbackSvg(text,w,fb.tk))}catch(e){}}
+  else{const hit=await libFind(text);if(hit&&id===forgeId){const c1=await imgCanvas(hit.a);if(c1){const c3=hit.b?await imgCanvas(hit.b):null;if(id!==forgeId)return;w=normW(hit.v,fb);w.desc=text;w.sources=[];w.painting=false;raw=cropCanvas(c1);rawURL=raw.toDataURL('image/png');raw2=c3?cropCanvas(c3):null;raw2URL=raw2?raw2.toDataURL('image/png'):'';S.weapon=w;buildSprites();save();SFX.forge();showCard('From the shared weapon library.');return}}
+    w=fb;note='That one isn’t in the free armory yet, so this is a simple stand-in. Pick an armory weapon below, or switch to AI forge to make anything.';try{c=await svgToCanvas(fallbackSvg(text,w,fb.tk))}catch(e){}}
   if(id!==forgeId)return;if(!c){c=mk(256,256);const x=c.getContext('2d');x.fillStyle=w.colors[0];x.beginPath();x.arc(128,128,100,0,TAU);x.fill()}
   if(!a)w.facing=fb.facing;w.desc=text;w.sources=[];w.painting=false;raw=cropCanvas(c);rawURL=raw.toDataURL('image/png');raw2=c2?cropCanvas(c2):null;raw2URL=raw2?raw2.toDataURL('image/png'):'';
   S.weapon=w;buildSprites();save();SFX.forge();showCard(note)}
@@ -602,7 +608,7 @@ function paintWatch(id,w,pt){const lab=$('paintl');lab.classList.remove('hide');
   Promise.all([pt.main.p,pt.alt]).then(async([c,c2])=>{clearInterval(tk);if(id!==forgeId||S.weapon!==w)return;lab.classList.add('hide');w.painting=false;setFight();
     if(!c){$('wnote').textContent='The AI couldn’t paint this one, so it kept a stand-in picture.';if(!c2)return}
     if(c){raw=cropCanvas(c);rawURL=raw.toDataURL('image/png')}if(c2){raw2=cropCanvas(c2);raw2URL=raw2.toDataURL('image/png')}
-    buildSprites();save();if(FPEND&&FPEND.id===id&&c){fcSave(FPEND.key,FPEND.v,rawURL,c2?raw2URL:'');FPEND=null}if(G&&$('abar'))buildAbar();if(!$('card').classList.contains('hide'))showCard($('wnote').textContent);SFX.forge()}).catch(()=>{clearInterval(tk);lab.classList.add('hide');w.painting=false;setFight()})}
+    buildSprites();save();if(FPEND&&FPEND.id===id&&c){fcSave(FPEND.key,FPEND.v,rawURL,c2?raw2URL:'');libShare(FPEND.text,FPEND.v,rawURL,c2?raw2URL:'');FPEND=null}if(G&&$('abar'))buildAbar();if(!$('card').classList.contains('hide'))showCard($('wnote').textContent);SFX.forge()}).catch(()=>{clearInterval(tk);lab.classList.add('hide');w.painting=false;setFight()})}
 $('forgeb').onclick=()=>{ac();forge()};
 $('usecur').onclick=()=>showCard('');
 $('redrawb').onclick=()=>{$('card').classList.add('hide');$('drawarea').classList.remove('hide');$('usecur').classList.toggle('hide',!S.weapon)};

@@ -17,3 +17,6 @@ new_sqlite_classes = ["Room"]
 [ai]
 binding = "AI"
 
+# Shared weapon library (Cloudflare creates it on deploy)
+[[kv_namespaces]]
+binding = "LIB"
