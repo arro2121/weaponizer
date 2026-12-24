@@ -18,9 +18,17 @@ class_name = "Limits"
 tag = "v1"
 new_sqlite_classes = ["Room"]
 
+[[durable_objects.bindings]]
+name = "LADDER"
+class_name = "Ladder"
+
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["Limits"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Ladder"]
 
 # Daily AI forge limits (change these numbers any time)
 [vars]

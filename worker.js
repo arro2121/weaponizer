@@ -47,6 +47,49 @@ export class Limits {
   }
   async alarm() { await this.state.storage.deleteAll(); }
 }
+
+/* ---------- ranked ladder: ratings change only when both players report the same result ---------- */
+const BADNAME=/(fuck|shit|bitch|cunt|dick|cock|pussy|nigg|fag|slut|whore|rape|nazi|hitler|porn|sex|penis|vagina|retard|kike|spic|chink)/i;
+const PID=/^[a-z0-9]{10,16}$/;
+function cleanName(n){n=String(n||'').replace(/[^A-Za-z0-9 _.-]/g,'').trim().slice(0,16);if(n.length<3||BADNAME.test(n.replace(/[^a-z]/gi,'')))return '';return n}
+export class Ladder {
+  constructor(state) { this.state = state; this.sql = state.storage.sql;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS p(id TEXT PRIMARY KEY, n TEXT, r INTEGER, w INTEGER, l INTEGER, t INTEGER)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS m(k TEXT PRIMARY KEY, a TEXT, win INTEGER, opp TEXT, ip TEXT, t INTEGER)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS pr(k TEXT PRIMARY KEY, c INTEGER, d TEXT)'); }
+  get(id) { const r = [...this.sql.exec('SELECT id,n,r,w,l FROM p WHERE id=?', id)]; return r[0] || null }
+  ensure(id, n) { let p = this.get(id); if (!p) { this.sql.exec('INSERT INTO p(id,n,r,w,l,t) VALUES(?,?,1000,0,0,?)', id, n || ('Player ' + id.slice(0, 4).toUpperCase()), Date.now()); p = this.get(id) } else if (n && n !== p.n) { this.sql.exec('UPDATE p SET n=? WHERE id=?', n, id); p.n = n } return p }
+  me(id) { const p = this.get(id); if (!p) return null; const pos = [...this.sql.exec('SELECT COUNT(*) AS c FROM p WHERE r>? AND (w+l)>0', p.r)][0].c + 1; return { ...p, pos } }
+  async fetch(req) {
+    const b = await req.json().catch(() => ({}));
+    this.sql.exec('DELETE FROM m WHERE t<?', Date.now() - 86400000);
+    if (b.op === 'top') { const top = [...this.sql.exec('SELECT n,r,w,l FROM p WHERE (w+l)>0 ORDER BY r DESC, w DESC LIMIT 50')]; const total = [...this.sql.exec('SELECT COUNT(*) AS c FROM p WHERE (w+l)>0')][0].c; return Response.json({ top, total, me: PID.test(b.pid || '') ? this.me(b.pid) : null }) }
+    if (b.op === 'name') { if (!PID.test(b.pid || '')) return Response.json({ ok: false }); const n = cleanName(b.name); if (!n) return Response.json({ ok: false, why: 'name' }); this.ensure(b.pid, n); return Response.json({ ok: true, me: this.me(b.pid) }) }
+    if (b.op === 'report') {
+      const { pid, opp, k, ip } = b, win = b.win ? 1 : 0;
+      if (!PID.test(pid || '') || !PID.test(opp || '') || pid === opp || typeof k !== 'string' || k.length > 140) return Response.json({ ok: false });
+      this.ensure(pid, cleanName(b.name)); this.ensure(opp, '');
+      const row = [...this.sql.exec('SELECT * FROM m WHERE k=?', k)][0];
+      if (!row) { this.sql.exec('INSERT OR IGNORE INTO m(k,a,win,opp,ip,t) VALUES(?,?,?,?,?,?)', k, pid, win, opp, ip || '', Date.now()); return Response.json({ ok: true, pending: true, me: this.me(pid) }) }
+      if (row.a === pid) return Response.json({ ok: true, pending: true, me: this.me(pid) });
+      this.sql.exec('DELETE FROM m WHERE k=?', k);
+      if (row.a !== opp || row.opp !== pid || row.win === win) return Response.json({ ok: false, why: 'mismatch', me: this.me(pid) });
+      if (row.ip && ip && row.ip === ip) return Response.json({ ok: false, why: 'same', me: this.me(pid) });
+      /* the same two players count at most 5 times a day */
+      const day = new Date().toISOString().slice(0, 10), pk = [pid, opp].sort().join('|'); const pc = [...this.sql.exec('SELECT c,d FROM pr WHERE k=?', pk)][0];
+      const c = pc && pc.d === day ? pc.c : 0; if (c >= 5) return Response.json({ ok: false, why: 'cap', me: this.me(pid) });
+      this.sql.exec('INSERT OR REPLACE INTO pr(k,c,d) VALUES(?,?,?)', pk, c + 1, day);
+      const A = this.get(pid), B = this.get(opp), W = win ? A : B, L = win ? B : A;
+      const ex = 1 / (1 + Math.pow(10, (L.r - W.r) / 400)), kW = (W.w + W.l) < 10 ? 40 : 32, kL = (L.w + L.l) < 10 ? 40 : 32;
+      const dW = Math.max(1, Math.round(kW * (1 - ex))), dL = Math.max(1, Math.round(kL * (1 - ex)));
+      this.sql.exec('UPDATE p SET r=r+?, w=w+1, t=? WHERE id=?', dW, Date.now(), W.id);
+      this.sql.exec('UPDATE p SET r=MAX(0,r-?), l=l+1, t=? WHERE id=?', dL, Date.now(), L.id);
+      return Response.json({ ok: true, applied: true, delta: win ? dW : -dL, me: this.me(pid) })
+    }
+    return Response.json({ ok: false })
+  }
+}
+async function ladder(env, body) { if (!env.LADDER) return { ok: false, why: 'off' }; const st = env.LADDER.get(env.LADDER.idFromName('main')); return st.fetch('https://ladder/', { method: 'POST', body: JSON.stringify(body) }).then(r => r.json()) }
 async function limitCheck(env, req, ideaKey) {
   if (!env.LIMITS) return { ok: true, left: -1 };
   const day = new Date().toISOString().slice(0, 10);
@@ -200,6 +243,15 @@ export default {
       const day = new Date().toISOString().slice(0, 10), ip = req.headers.get('cf-connecting-ip') || 'unknown', max = +env.DAILY_FORGES || 10;
       const used = (await env.LIMITS.get(env.LIMITS.idFromName('p:' + day + ':' + ip)).fetch('https://limits/', { method: 'POST', body: JSON.stringify({ peek: true }) }).then(r => r.json())).used;
       return Response.json({ left: Math.max(0, max - used), max });
+    }
+    if (url.pathname === '/api/ladder') {
+      const pid = url.searchParams.get('pid') || '';
+      if (req.method === 'GET') return Response.json(await ladder(env, { op: 'top', pid }));
+      const b = await req.json().catch(() => ({}));
+      const ip = req.headers.get('cf-connecting-ip') || '';
+      if (b.op === 'report') return Response.json(await ladder(env, { op: 'report', pid: b.pid, opp: b.opp, win: !!b.win, k: b.k, name: b.name, ip }));
+      if (b.op === 'name') return Response.json(await ladder(env, { op: 'name', pid: b.pid, name: b.name }));
+      return Response.json({ ok: false });
     }
     if (url.pathname === '/api/status') return Response.json({ ai: !!(env.ANTHROPIC_API_KEY || env.AI), provider: env.ANTHROPIC_API_KEY ? 'claude' : env.AI ? 'cloudflare' : 'none' });
     if (url.pathname === '/api/claude' && req.method === 'POST') {
