@@ -52,25 +52,38 @@ export class Limits {
 const BADNAME=/(fuck|shit|bitch|cunt|dick|cock|pussy|nigg|fag|slut|whore|rape|nazi|hitler|porn|sex|penis|vagina|retard|kike|spic|chink)/i;
 const PID=/^[a-z0-9]{10,16}$/;
 function cleanName(n){n=String(n||'').replace(/[^A-Za-z0-9 _.-]/g,'').trim().slice(0,16);if(n.length<3||BADNAME.test(n.replace(/[^a-z]/gi,'')))return '';return n}
+const LRANKS=[[0,'Bronze'],[1050,'Silver'],[1150,'Gold'],[1275,'Platinum'],[1400,'Diamond'],[1550,'Champion']];
+const lrank=r=>{let k=LRANKS[0][1];for(const x of LRANKS)if(r>=x[0])k=x[1];return k};
+/* seasons last one calendar month; Season 1 is December 2026 */
+function seasonNow(){const d=new Date();const n=(d.getUTCFullYear()-2026)*12+d.getUTCMonth()-11+1;const end=Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,1);return{n:Math.max(1,n),ends:end}}
 export class Ladder {
   constructor(state) { this.state = state; this.sql = state.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS p(id TEXT PRIMARY KEY, n TEXT, r INTEGER, w INTEGER, l INTEGER, t INTEGER)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS m(k TEXT PRIMARY KEY, a TEXT, win INTEGER, opp TEXT, ip TEXT, t INTEGER)');
-    this.sql.exec('CREATE TABLE IF NOT EXISTS pr(k TEXT PRIMARY KEY, c INTEGER, d TEXT)'); }
-  get(id) { const r = [...this.sql.exec('SELECT id,n,r,w,l FROM p WHERE id=?', id)]; return r[0] || null }
-  ensure(id, n) { let p = this.get(id); if (!p) { this.sql.exec('INSERT INTO p(id,n,r,w,l,t) VALUES(?,?,1000,0,0,?)', id, n || ('Player ' + id.slice(0, 4).toUpperCase()), Date.now()); p = this.get(id) } else if (n && n !== p.n) { this.sql.exec('UPDATE p SET n=? WHERE id=?', n, id); p.n = n } return p }
-  me(id) { const p = this.get(id); if (!p) return null; const pos = [...this.sql.exec('SELECT COUNT(*) AS c FROM p WHERE r>? AND (w+l)>0', p.r)][0].c + 1; return { ...p, pos } }
+    this.sql.exec('CREATE TABLE IF NOT EXISTS pr(k TEXT PRIMARY KEY, c INTEGER, d TEXT)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS ws(n TEXT PRIMARY KEY, p INTEGER, v INTEGER, b INTEGER)');
+    for (const q of ["ALTER TABLE p ADD COLUMN s INTEGER DEFAULT 0", "ALTER TABLE p ADD COLUMN pk INTEGER DEFAULT 1000", "ALTER TABLE p ADD COLUMN ti TEXT DEFAULT ''", "ALTER TABLE m ADD COLUMN x TEXT DEFAULT ''"]) { try { this.sql.exec(q) } catch (e) { } } }
+  /* a new season: keep half of the gap to 1000, record last season's best rank as a title */
+  season(id) { const S = seasonNow().n; const p = [...this.sql.exec('SELECT id,r,w,l,s,pk,ti FROM p WHERE id=?', id)][0]; if (!p || (p.s || 0) >= S) return;
+    let ti = p.ti || ''; if ((p.w + p.l) > 0 && p.s) ti = (ti ? ti + ',' : '') + 'S' + p.s + ' ' + lrank(p.pk || p.r);
+    const r = Math.round(1000 + (p.r - 1000) * .5); this.sql.exec('UPDATE p SET r=?, w=0, l=0, s=?, pk=?, ti=? WHERE id=?', r, S, r, ti.split(',').slice(-6).join(','), id) }
+  stat(n, f) { if (!n || typeof n !== 'string') return; n = n.toLowerCase().slice(0, 48); this.sql.exec('INSERT OR IGNORE INTO ws(n,p,v,b) VALUES(?,0,0,0)', n); this.sql.exec(`UPDATE ws SET ${f}=${f}+1 WHERE n=?`, n) }
+  get(id) { this.season(id); const r = [...this.sql.exec('SELECT id,n,r,w,l,pk,ti FROM p WHERE id=?', id)]; return r[0] || null }
+  ensure(id, n) { let p = this.get(id); if (!p) { this.sql.exec('INSERT INTO p(id,n,r,w,l,t,s,pk,ti) VALUES(?,?,1000,0,0,?,?,1000,?)', id, n || ('Player ' + id.slice(0, 4).toUpperCase()), Date.now(), seasonNow().n, ''); p = this.get(id) } else if (n && n !== p.n) { this.sql.exec('UPDATE p SET n=? WHERE id=?', n, id); p.n = n } return p }
+  me(id) { const p = this.get(id); if (!p) return null; const sx = 0; const pos = [...this.sql.exec('SELECT COUNT(*) AS c FROM p WHERE r>? AND (w+l)>0 AND s=?', p.r, seasonNow().n)][0].c + 1; return { ...p, pos } }
   async fetch(req) {
     const b = await req.json().catch(() => ({}));
     this.sql.exec('DELETE FROM m WHERE t<?', Date.now() - 86400000);
-    if (b.op === 'top') { const top = [...this.sql.exec('SELECT n,r,w,l FROM p WHERE (w+l)>0 ORDER BY r DESC, w DESC LIMIT 50')]; const total = [...this.sql.exec('SELECT COUNT(*) AS c FROM p WHERE (w+l)>0')][0].c; return Response.json({ top, total, me: PID.test(b.pid || '') ? this.me(b.pid) : null }) }
+    if (b.op === 'top') { const sn = seasonNow(); const top = [...this.sql.exec('SELECT n,r,w,l,ti FROM p WHERE (w+l)>0 AND s=? ORDER BY r DESC, w DESC LIMIT 50', sn.n)]; const total = [...this.sql.exec('SELECT COUNT(*) AS c FROM p WHERE (w+l)>0 AND s=?', sn.n)][0].c; return Response.json({ top, total, season: sn, me: PID.test(b.pid || '') ? this.me(b.pid) : null }) }
+    if (b.op === 'meta') { const pick = [...this.sql.exec('SELECT n,p,v,b FROM ws WHERE p>0 ORDER BY p DESC LIMIT 25')]; const ban = [...this.sql.exec('SELECT n,p,v,b FROM ws WHERE b>0 ORDER BY b DESC LIMIT 10')]; const games = [...this.sql.exec('SELECT COALESCE(SUM(p),0)/2 AS g FROM ws')][0].g; return Response.json({ pick, ban, games }) }
     if (b.op === 'name') { if (!PID.test(b.pid || '')) return Response.json({ ok: false }); const n = cleanName(b.name); if (!n) return Response.json({ ok: false, why: 'name' }); this.ensure(b.pid, n); return Response.json({ ok: true, me: this.me(b.pid) }) }
     if (b.op === 'report') {
       const { pid, opp, k, ip } = b, win = b.win ? 1 : 0;
       if (!PID.test(pid || '') || !PID.test(opp || '') || pid === opp || typeof k !== 'string' || k.length > 140) return Response.json({ ok: false });
       this.ensure(pid, cleanName(b.name)); this.ensure(opp, '');
       const row = [...this.sql.exec('SELECT * FROM m WHERE k=?', k)][0];
-      if (!row) { this.sql.exec('INSERT OR IGNORE INTO m(k,a,win,opp,ip,t) VALUES(?,?,?,?,?,?)', k, pid, win, opp, ip || '', Date.now()); return Response.json({ ok: true, pending: true, me: this.me(pid) }) }
+      const X = JSON.stringify({ w: String(b.mine || '').slice(0, 48), b: (Array.isArray(b.bans) ? b.bans : []).slice(0, 2).map(x => String(x).slice(0, 48)) });
+      if (!row) { this.sql.exec('INSERT OR IGNORE INTO m(k,a,win,opp,ip,t,x) VALUES(?,?,?,?,?,?,?)', k, pid, win, opp, ip || '', Date.now(), X); return Response.json({ ok: true, pending: true, me: this.me(pid) }) }
       if (row.a === pid) return Response.json({ ok: true, pending: true, me: this.me(pid) });
       this.sql.exec('DELETE FROM m WHERE k=?', k);
       if (row.a !== opp || row.opp !== pid || row.win === win) return Response.json({ ok: false, why: 'mismatch', me: this.me(pid) });
@@ -84,6 +97,11 @@ export class Ladder {
       const dW = Math.max(1, Math.round(kW * (1 - ex))), dL = Math.max(1, Math.round(kL * (1 - ex)));
       this.sql.exec('UPDATE p SET r=r+?, w=w+1, t=? WHERE id=?', dW, Date.now(), W.id);
       this.sql.exec('UPDATE p SET r=MAX(0,r-?), l=l+1, t=? WHERE id=?', dL, Date.now(), L.id);
+      this.sql.exec('UPDATE p SET pk=MAX(COALESCE(pk,1000),r) WHERE id=?', W.id);
+      /* weapon stats from ranked draft games */
+      try { const a = JSON.parse(X), o = JSON.parse(row.x || '{}'); const mine = a.w, theirs = o.w;
+        if (mine) { this.stat(mine, 'p'); if (win) this.stat(mine, 'v') } if (theirs) { this.stat(theirs, 'p'); if (!win) this.stat(theirs, 'v') }
+        for (const n of [...(a.b || []), ...(o.b || [])]) this.stat(n, 'b') } catch (e) { }
       return Response.json({ ok: true, applied: true, delta: win ? dW : -dL, me: this.me(pid) })
     }
     return Response.json({ ok: false })
@@ -246,10 +264,10 @@ export default {
     }
     if (url.pathname === '/api/ladder') {
       const pid = url.searchParams.get('pid') || '';
-      if (req.method === 'GET') return Response.json(await ladder(env, { op: 'top', pid }));
+      if (req.method === 'GET') return Response.json(await ladder(env, { op: url.searchParams.get('meta') ? 'meta' : 'top', pid }));
       const b = await req.json().catch(() => ({}));
       const ip = req.headers.get('cf-connecting-ip') || '';
-      if (b.op === 'report') return Response.json(await ladder(env, { op: 'report', pid: b.pid, opp: b.opp, win: !!b.win, k: b.k, name: b.name, ip }));
+      if (b.op === 'report') return Response.json(await ladder(env, { op: 'report', pid: b.pid, opp: b.opp, win: !!b.win, k: b.k, name: b.name, ip, mine: b.mine, bans: b.bans }));
       if (b.op === 'name') return Response.json(await ladder(env, { op: 'name', pid: b.pid, name: b.name }));
       return Response.json({ ok: false });
     }
